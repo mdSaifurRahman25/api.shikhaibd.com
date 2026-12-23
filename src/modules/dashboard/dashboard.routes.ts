@@ -1,9 +1,15 @@
 import { Router } from "express";
 import * as dashboardController from "./dashboard.controller.js";
-import { verifyToken } from "../../middlewares/auth.middleware.js";
+import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
 
 const router = Router();
 
 router.get("/student", verifyToken, dashboardController.getStudentDashboard);
+router.get(
+  "/instructor",
+  verifyToken,
+  verifyRole("instructor", "moderator", "admin"),
+  dashboardController.getInstructorDashboard
+);
 
 export default router;

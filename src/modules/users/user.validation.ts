@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+const RESERVED_SLUGS = new Set([
+  "www",
+  "app",
+  "api",
+  "admin",
+  "webbackend",
+  "mail",
+  "support",
+  "blog",
+  "docs",
+  "status",
+]);
+
+export const updateMyAcademySchema = z.object({
+  body: z.object({
+    academyName: z.string().trim().min(2).max(100).optional(),
+    academySlug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/,
+        "Subdomain slug must be 3-40 lowercase letters, numbers, or hyphens"
+      )
+      .refine((val) => !RESERVED_SLUGS.has(val), {
+        message: "This subdomain is reserved by Shikhai",
+      })
+      .optional(),
+    customDomain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
+        "Please enter a valid domain like youracademy.com"
+      )
+      .or(z.literal(""))
+      .optional(),
+    academyBrand: z
+      .object({
+        logoUrl: z.string().trim().max(500).optional(),
+        bannerUrl: z.string().trim().max(500).optional(),
+        tagline: z.string().trim().max(160).optional(),
+        bio: z.string().trim().max(1000).optional(),
+        whatsapp: z.string().trim().max(30).optional(),
+        facebookUrl: z.string().trim().max(300).optional(),
+        youtubeUrl: z.string().trim().max(300).optional(),
+      })
+      .optional(),
+  }),
+});
