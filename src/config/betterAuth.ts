@@ -53,6 +53,8 @@ const createBetterAuthInstance = () => {
           google: {
             clientId: env.GOOGLE_CLIENT_ID,
             clientSecret: env.GOOGLE_CLIENT_SECRET,
+            // Always show Google account picker / confirmation on both Sign In and Sign Up
+            prompt: "select_account",
           },
         }
       : {},
