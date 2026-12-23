@@ -1,0 +1,123 @@
+import { Schema, model, type Document, type Types } from "mongoose";
+import type {
+  SubscriptionPlan,
+  SubscriptionStatus,
+  UserRole,
+} from "../../types/common.types.js";
+
+export interface IAcademyBrand {
+  logoUrl?: string;
+  bannerUrl?: string;
+  tagline?: string;
+  bio?: string;
+  whatsapp?: string;
+  facebookUrl?: string;
+  youtubeUrl?: string;
+}
+
+export interface IUser extends Document {
+  name: string;
+  email: string;
+  phone?: string;
+  isPhoneVerified: boolean;
+  passwordHash?: string;
+  googleId?: string;
+  resetPasswordOtpHash?: string;
+  resetPasswordOtpExpiresAt?: Date;
+  role: UserRole;
+  tenantInstructorId?: Types.ObjectId;
+  isBlocked: boolean;
+  avatar?: string;
+  academyName?: string;
+  academySlug?: string;
+  customDomain?: string;
+  isCustomDomainVerified: boolean;
+  academyBrand?: IAcademyBrand;
+  subscriptionPlan: SubscriptionPlan;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionExpiresAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const academyBrandSchema = new Schema<IAcademyBrand>(
+  {
+    logoUrl: { type: String, trim: true },
+    bannerUrl: { type: String, trim: true },
+    tagline: { type: String, trim: true },
+    bio: { type: String, trim: true },
+    whatsapp: { type: String, trim: true },
+    facebookUrl: { type: String, trim: true },
+    youtubeUrl: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
+const userSchema = new Schema<IUser>(
+  {
+    name: { type: String, required: true, trim: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+    phone: { type: String, trim: true },
+    isPhoneVerified: { type: Boolean, default: false },
+    passwordHash: { type: String, select: false },
+    googleId: { type: String, sparse: true, index: true },
+    resetPasswordOtpHash: { type: String, select: false },
+    resetPasswordOtpExpiresAt: { type: Date, select: false },
+    role: {
+      type: String,
+      enum: ["student", "instructor", "moderator", "support", "admin"],
+      default: "student",
+      index: true,
+    },
+    // Optional: scopes moderator/support staff to a specific instructor's multi-tenant academy
+    tenantInstructorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    },
+    isBlocked: { type: Boolean, default: false },
+    avatar: { type: String, trim: true },
+
+    // Multi-tenant Instructor Academy fields
+    academyName: { type: String, trim: true },
+    academySlug: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
+    customDomain: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
+    isCustomDomainVerified: { type: Boolean, default: false },
+    academyBrand: { type: academyBrandSchema, default: () => ({}) },
+
+    // SaaS Subscription fields
+    subscriptionPlan: {
+      type: String,
+      enum: ["free", "essential", "complete", "growth", "scale"],
+      default: "free",
+    },
+    subscriptionStatus: {
+      type: String,
+      enum: ["active", "trial", "expired"],
+      default: "trial",
+    },
+    subscriptionExpiresAt: { type: Date },
+  },
+  { timestamps: true }
+);
+
+export const User = model<IUser>("User", userSchema);
