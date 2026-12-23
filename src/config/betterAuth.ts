@@ -32,8 +32,18 @@ const createBetterAuthInstance = () => {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
-    database: mongodbAdapter(db, { client }),
+    // Omit `{ client }` to disable multi-document transactions on standalone MongoDB
+    database: mongodbAdapter(db),
     trustedOrigins: env.CORS_ORIGINS,
+    advanced:
+      env.IS_PROD && env.COOKIE_DOMAIN
+        ? {
+            crossSubDomainCookies: {
+              enabled: true,
+              domain: env.COOKIE_DOMAIN,
+            },
+          }
+        : undefined,
     user: { modelName: "better_auth_user" },
     session: { modelName: "better_auth_session" },
     account: { modelName: "better_auth_account" },

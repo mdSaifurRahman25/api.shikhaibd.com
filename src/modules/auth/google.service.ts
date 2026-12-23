@@ -38,16 +38,36 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
       user.avatar = identity.avatar;
       modified = true;
     }
+    if (!user.isEmailVerified) {
+      user.isEmailVerified = true;
+      modified = true;
+    }
     if (modified) {
       await user.save();
     }
   } else {
+    const displayName = identity.name.trim() || normalizedEmail.split("@")[0];
+    const academyName = `${displayName} Academy`;
+    const baseSlug =
+      academyName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 32) || "academy";
+    const slugTaken = await User.findOne({ academySlug: baseSlug }).lean();
+    const academySlug = slugTaken
+      ? `${baseSlug}-${Math.floor(100 + Math.random() * 900)}`
+      : baseSlug;
+
     user = await User.create({
-      name: identity.name.trim() || normalizedEmail.split("@")[0],
+      name: displayName,
       email: normalizedEmail,
+      isEmailVerified: true,
       googleId: identity.googleId,
       avatar: identity.avatar,
-      role: "student",
+      role: "instructor",
+      academyName,
+      academySlug,
     });
   }
 
