@@ -18,6 +18,18 @@ router.post("/sslcommerz/fail", paymentController.sslCommerzFail);
 router.post("/sslcommerz/cancel", paymentController.sslCommerzCancel);
 router.post("/sslcommerz/ipn", paymentController.sslCommerzIpn);
 
+// EPS (Easy Payment System) Sandbox / Live Gateway Routes
+router.post(
+  "/eps/init",
+  verifyToken,
+  validateRequest(initSslCommerzSchema),
+  paymentController.initEps
+);
+router.all("/eps/success", paymentController.epsCallback);
+router.all("/eps/fail", paymentController.epsCallback);
+router.all("/eps/cancel", paymentController.epsCallback);
+router.post("/eps/verify/:tranId", verifyToken, paymentController.verifyEpsStatus);
+
 // Authenticated Payment History & Receipts
 router.get("/my", verifyToken, paymentController.getMyPayments);
 router.get("/", verifyToken, verifyRole("admin"), paymentController.getAllPayments);

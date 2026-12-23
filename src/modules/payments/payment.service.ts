@@ -14,6 +14,10 @@ import {
   validateSslCommerzPayment,
 } from "./providers/sslcommerz.provider.js";
 import {
+  initEpsSession,
+  verifyEpsTransactionStatus,
+} from "./providers/eps.provider.js";
+import {
   SAAS_PLAN_PRICES_BDT,
   type PaidSubscriptionPlan,
 } from "../../types/payment.types.js";
@@ -22,6 +26,14 @@ import type { AuthenticatedUser } from "../../types/common.types.js";
 const generateTransactionId = (prefix: "CRS" | "SUB"): string => {
   const randomPart = crypto.randomBytes(4).toString("hex").toUpperCase();
   return `SHK-${prefix}-${Date.now()}-${randomPart}`;
+};
+
+/**
+ * EPS requires a numeric merchantTransactionId of at least 10 digits.
+ */
+const generateEpsMerchantTransactionId = (): string => {
+  const suffix = Math.floor(100 + Math.random() * 900);
+  return `${Date.now()}${suffix}`;
 };
 
 const getApiCallbackBaseUrl = (): string =>
@@ -315,4 +327,181 @@ export const getAllPayments = async () => {
     .populate("courseId", "title slug")
     .sort({ createdAt: -1 })
     .lean();
+};
+
+export const initEpsPayment = async (
+  actor: AuthenticatedUser,
+  input: InitSslCommerzInput,
+  ipAddress?: string
+) => {
+  const userDoc = await User.findById(actor.id).select("name email phone").lean();
+  const customerName = userDoc?.name || "Shikhai Learner";
+  const customerEmail = userDoc?.email || actor.email;
+  const customerPhone = input.customerPhone || userDoc?.phone || "01700000000";
+  const customerAddress = input.customerAddress || "Dhaka, Bangladesh";
+
+  const callbackBase = `${getApiCallbackBaseUrl()}/api/v1/payments/eps`;
+  const merchantTransactionId = generateEpsMerchantTransactionId();
+
+  if (input.paymentType === "course_enrollment") {
+    if (!input.courseId) {
+      throw new AppError("courseId is required", 400);
+    }
+
+    const course = await Course.findById(input.courseId);
+    if (!course || !course.isPublished) {
+      throw new AppError("Course not found or not available", 404);
+    }
+
+    const enrollment = await createEnrollment(actor, course._id.toString());
+    if (course.price === 0) {
+      return {
+        freeEnrollment: true,
+        enrollment,
+        gatewayPageUrl: null,
+        transactionId: null,
+      };
+    }
+
+    const payment = await Payment.create({
+      userId: actor.id,
+      enrollmentId: enrollment._id,
+      courseId: course._id,
+      paymentType: "course_enrollment",
+      provider: "eps",
+      transactionId: merchantTransactionId,
+      amount: course.price,
+      currency: "BDT",
+      status: "pending",
+      verified: false,
+    });
+
+    const query = `merchantTransactionId=${encodeURIComponent(merchantTransactionId)}`;
+    const session = await initEpsSession({
+      merchantTransactionId,
+      customerOrderId: payment._id.toString(),
+      totalAmount: course.price,
+      productName: course.title,
+      productCategory: course.category,
+      customerName,
+      customerEmail,
+      customerPhone,
+      customerAddress,
+      successUrl: `${callbackBase}/success?${query}`,
+      failUrl: `${callbackBase}/fail?${query}`,
+      cancelUrl: `${callbackBase}/cancel?${query}`,
+      ipAddress,
+    });
+
+    payment.gatewaySessionId = session.epsTransactionId;
+    await payment.save();
+
+    return {
+      freeEnrollment: false,
+      transactionId: merchantTransactionId,
+      gatewayPageUrl: session.gatewayPageUrl,
+      amount: course.price,
+      currency: "BDT",
+      provider: "eps" as const,
+    };
+  }
+
+  // SaaS Subscription Checkout via EPS
+  const plan = input.subscriptionPlan;
+  if (!plan || !(plan in SAAS_PLAN_PRICES_BDT)) {
+    throw new AppError("Invalid SaaS subscription plan", 400);
+  }
+
+  const amount = SAAS_PLAN_PRICES_BDT[plan];
+  const payment = await Payment.create({
+    userId: actor.id,
+    paymentType: "saas_subscription",
+    subscriptionPlan: plan,
+    provider: "eps",
+    transactionId: merchantTransactionId,
+    amount,
+    currency: "BDT",
+    status: "pending",
+    verified: false,
+  });
+
+  const query = `merchantTransactionId=${encodeURIComponent(merchantTransactionId)}`;
+  const session = await initEpsSession({
+    merchantTransactionId,
+    customerOrderId: payment._id.toString(),
+    totalAmount: amount,
+    productName: `Shikhai SaaS ${plan.toUpperCase()} Plan (Monthly)`,
+    productCategory: "SaaS Subscription",
+    customerName,
+    customerEmail,
+    customerPhone,
+    customerAddress,
+    successUrl: `${callbackBase}/success?${query}`,
+    failUrl: `${callbackBase}/fail?${query}`,
+    cancelUrl: `${callbackBase}/cancel?${query}`,
+    ipAddress,
+  });
+
+  payment.gatewaySessionId = session.epsTransactionId;
+  await payment.save();
+
+  return {
+    freeEnrollment: false,
+    transactionId: merchantTransactionId,
+    gatewayPageUrl: session.gatewayPageUrl,
+    amount,
+    currency: "BDT",
+    provider: "eps" as const,
+  };
+};
+
+export const verifyAndCompleteEpsTransaction = async (
+  merchantTransactionId: string
+): Promise<{
+  tranId: string;
+  state: "completed" | "failed" | "cancelled" | "pending";
+  verified: boolean;
+}> => {
+  const tranId = merchantTransactionId.trim();
+  if (!tranId) {
+    throw new AppError("Missing merchantTransactionId", 400);
+  }
+
+  const payment = await Payment.findOne({ transactionId: tranId, provider: "eps" });
+  if (!payment) {
+    throw new AppError("EPS payment transaction not found", 404);
+  }
+
+  if (payment.verified && payment.status === "completed") {
+    return { tranId, state: "completed", verified: true };
+  }
+
+  const verification = await verifyEpsTransactionStatus(tranId);
+
+  if (verification.state === "completed") {
+    if (
+      verification.totalAmount > 0 &&
+      Math.abs(verification.totalAmount - payment.amount) > 0.01
+    ) {
+      payment.status = "failed";
+      payment.gatewayPayload = {
+        verification: verification.raw,
+        reason: "amount_mismatch",
+      };
+      await payment.save();
+      return { tranId, state: "failed", verified: false };
+    }
+
+    await fulfillVerifiedPayment(payment, { verification: verification.raw });
+    return { tranId, state: "completed", verified: true };
+  }
+
+  if (verification.state === "failed" || verification.state === "cancelled") {
+    payment.status = verification.state;
+    payment.gatewayPayload = { verification: verification.raw };
+    await payment.save();
+    return { tranId, state: verification.state, verified: false };
+  }
+
+  return { tranId, state: "pending", verified: false };
 };

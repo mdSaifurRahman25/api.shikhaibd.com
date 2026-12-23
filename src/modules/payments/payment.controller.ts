@@ -114,3 +114,84 @@ export const getAllPayments = asyncHandler(async (_req: Request, res: Response) 
     data: payments,
   });
 });
+
+export const initEps = asyncHandler(async (req: Request, res: Response) => {
+  const result = await paymentService.initEpsPayment(
+    req.user!,
+    req.body,
+    req.ip
+  );
+
+  return sendResponse(res, {
+    statusCode: 200,
+    message: result.freeEnrollment
+      ? "Free course enrolled successfully"
+      : "EPS checkout session initialized",
+    data: result,
+  });
+});
+
+const extractEpsTranId = (req: Request): string => {
+  const body = (req.body || {}) as Record<string, unknown>;
+  const query = req.query as Record<string, unknown>;
+  return String(
+    query.merchantTransactionId ||
+      query.MerchantTransactionId ||
+      body.merchantTransactionId ||
+      body.MerchantTransactionId ||
+      ""
+  ).trim();
+};
+
+export const epsCallback = asyncHandler(async (req: Request, res: Response) => {
+  const tranId = extractEpsTranId(req);
+
+  try {
+    const result = await paymentService.verifyAndCompleteEpsTransaction(tranId);
+
+    if (result.state === "completed") {
+      return res.redirect(
+        302,
+        `${getFrontendBaseUrl()}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps`
+      );
+    }
+    if (result.state === "cancelled") {
+      return res.redirect(
+        302,
+        `${getFrontendBaseUrl()}/payment/cancelled?tranId=${encodeURIComponent(tranId)}`
+      );
+    }
+    if (result.state === "pending") {
+      return res.redirect(
+        302,
+        `${getFrontendBaseUrl()}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps&pending=1`
+      );
+    }
+
+    return res.redirect(
+      302,
+      `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}`
+    );
+  } catch {
+    return res.redirect(
+      302,
+      `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}&reason=verification_failed`
+    );
+  }
+});
+
+export const verifyEpsStatus = asyncHandler(
+  async (req: Request, res: Response) => {
+    const tranId = String(req.params.tranId || "").trim();
+    // Enforce ownership before verifying
+    await paymentService.getPaymentByTranId(tranId, req.user!);
+    const result = await paymentService.verifyAndCompleteEpsTransaction(tranId);
+    const updated = await paymentService.getPaymentByTranId(tranId, req.user!);
+
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "EPS payment status checked",
+      data: { ...result, payment: updated },
+    });
+  }
+);
