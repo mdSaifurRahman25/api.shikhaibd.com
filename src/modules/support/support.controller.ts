@@ -1,0 +1,46 @@
+import type { Request, Response } from "express";
+import { asyncHandler } from "../../utils/asyncHandler.js";
+import { sendResponse } from "../../utils/apiResponse.js";
+import * as supportService from "./support.service.js";
+
+export const createTicket = asyncHandler(async (req: Request, res: Response) => {
+  const ticket = await supportService.createSupportTicket(
+    req.user!.id,
+    req.body
+  );
+  return sendResponse(res, {
+    statusCode: 201,
+    message: "Support ticket submitted successfully",
+    data: ticket,
+  });
+});
+
+export const getMyTickets = asyncHandler(async (req: Request, res: Response) => {
+  const tickets = await supportService.getMySupportTickets(req.user!.id);
+  return sendResponse(res, {
+    statusCode: 200,
+    message: "Your support tickets fetched successfully",
+    data: tickets,
+  });
+});
+
+export const getAllTickets = asyncHandler(async (_req: Request, res: Response) => {
+  const tickets = await supportService.getAllSupportTickets();
+  return sendResponse(res, {
+    statusCode: 200,
+    message: "All support tickets fetched successfully",
+    data: tickets,
+  });
+});
+
+export const replyTicket = asyncHandler(async (req: Request, res: Response) => {
+  const ticket = await supportService.replySupportTicket(
+    String(req.params.id),
+    req.body
+  );
+  return sendResponse(res, {
+    statusCode: 200,
+    message: "Support ticket updated successfully",
+    data: ticket,
+  });
+});

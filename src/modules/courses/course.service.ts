@@ -1,5 +1,7 @@
 import type { SortOrder } from "mongoose";
 import { Course, type ICourse, type ICourseModule } from "./course.model.js";
+import { LessonComment } from "./lessonComment.model.js";
+import { Enrollment } from "../enrollments/enrollment.model.js";
 import { User } from "../users/user.model.js";
 import { AppError } from "../../utils/AppError.js";
 import type {
@@ -222,4 +224,110 @@ export const deleteCourse = async (
 
   await course.deleteOne();
   return { id: courseId };
+};
+
+/**
+ * Verifies that the authenticated user is allowed to view full paid course lessons
+ * and participate in lesson Q&A comments.
+ */
+const assertCourseLearningAccess = async (
+  course: { _id: { toString(): string }; instructorId: { toString(): string } },
+  actor: AuthenticatedUser
+) => {
+  if (actor.role === "admin") return;
+
+  const effectiveInstructorId =
+    actor.role === "moderator" && actor.tenantInstructorId
+      ? actor.tenantInstructorId
+      : actor.id;
+
+  if (course.instructorId.toString() === effectiveInstructorId) return;
+
+  const enrollment = await Enrollment.findOne({
+    studentId: actor.id,
+    courseId: course._id.toString(),
+    status: { $in: ["Paid", "Approved", "Completed"] },
+  }).lean();
+
+  if (!enrollment) {
+    throw new AppError(
+      "Enroll and complete payment to unlock full video lessons, notes, and Q&A.",
+      403
+    );
+  }
+};
+
+export const getCourseLearningContent = async (
+  slugOrId: string,
+  actor: AuthenticatedUser
+) => {
+  const trimmed = slugOrId.trim();
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(trimmed);
+  const query = isObjectId ? { _id: trimmed } : { slug: trimmed.toLowerCase() };
+
+  const course = await Course.findOne(query)
+    .populate("instructorId", "name avatar academyName academySlug")
+    .lean();
+
+  if (!course) {
+    throw new AppError("Course not found", 404);
+  }
+
+  const rawInstructorId =
+    typeof course.instructorId === "object" && "_id" in course.instructorId
+      ? course.instructorId._id
+      : course.instructorId;
+
+  await assertCourseLearningAccess(
+    { _id: course._id, instructorId: rawInstructorId },
+    actor
+  );
+
+  return course;
+};
+
+export const getLessonComments = async (
+  courseId: string,
+  lessonId: string,
+  actor: AuthenticatedUser
+) => {
+  const course = await Course.findById(courseId).select("_id instructorId").lean();
+  if (!course) {
+    throw new AppError("Course not found", 404);
+  }
+
+  await assertCourseLearningAccess(course, actor);
+
+  return LessonComment.find({ courseId, lessonId })
+    .populate("userId", "name role avatar")
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+};
+
+export const createLessonComment = async (
+  courseId: string,
+  lessonId: string,
+  actor: AuthenticatedUser,
+  content: string,
+  parentCommentId?: string
+) => {
+  const course = await Course.findById(courseId).select("_id instructorId").lean();
+  if (!course) {
+    throw new AppError("Course not found", 404);
+  }
+
+  await assertCourseLearningAccess(course, actor);
+
+  const comment = await LessonComment.create({
+    courseId,
+    lessonId,
+    userId: actor.id,
+    content,
+    ...(parentCommentId ? { parentCommentId } : {}),
+  });
+
+  return LessonComment.findById(comment._id)
+    .populate("userId", "name role avatar")
+    .lean();
 };

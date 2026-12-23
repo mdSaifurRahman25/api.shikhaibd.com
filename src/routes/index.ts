@@ -1,16 +1,20 @@
 import { Router } from "express";
 import authRoutes from "../modules/auth/auth.routes.js";
 import courseRoutes from "../modules/courses/course.routes.js";
+import dashboardRoutes from "../modules/dashboard/dashboard.routes.js";
 import enrollmentRoutes from "../modules/enrollments/enrollment.routes.js";
 import paymentRoutes from "../modules/payments/payment.routes.js";
+import supportRoutes from "../modules/support/support.routes.js";
 import tenantRoutes from "../modules/tenants/tenant.routes.js";
 
 const router = Router();
 
 router.use("/auth", authRoutes);
 router.use("/courses", courseRoutes);
+router.use("/dashboard", dashboardRoutes);
 router.use("/enrollments", enrollmentRoutes);
 router.use("/payments", paymentRoutes);
+router.use("/support", supportRoutes);
 router.use("/tenants", tenantRoutes);
 
 export default router;

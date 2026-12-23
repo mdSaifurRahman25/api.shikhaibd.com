@@ -4,10 +4,13 @@ import { sendResponse } from "../../utils/apiResponse.js";
 import { AppError } from "../../utils/AppError.js";
 import {
   createCourse,
+  createLessonComment,
   deleteCourse,
   getCourseBySlug,
+  getCourseLearningContent,
   getCoursesByAcademySlug,
   getInstructorCourses,
+  getLessonComments,
   listPublishedCourses,
   updateCourse,
 } from "./course.service.js";
@@ -114,6 +117,58 @@ export const handleDeleteCourse = asyncHandler(
       statusCode: 200,
       message: "Course deleted successfully",
       data: result,
+    });
+  }
+);
+
+export const getCourseForLearning = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const course = await getCourseLearningContent(
+      String(req.params.slug || ""),
+      req.user
+    );
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Learning content unlocked successfully",
+      data: course,
+    });
+  }
+);
+
+export const handleGetLessonComments = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const comments = await getLessonComments(
+      String(req.params.courseId),
+      String(req.params.lessonId),
+      req.user
+    );
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Lesson comments fetched successfully",
+      data: comments,
+    });
+  }
+);
+
+export const handleCreateLessonComment = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const comment = await createLessonComment(
+      String(req.params.courseId),
+      String(req.params.lessonId),
+      req.user,
+      req.body.content,
+      req.body.parentCommentId
+    );
+
+    sendResponse(res, {
+      statusCode: 201,
+      message: "Comment posted successfully",
+      data: comment,
     });
   }
 );

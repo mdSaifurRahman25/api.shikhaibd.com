@@ -62,3 +62,17 @@ export const listCoursesQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(50).optional().default(9),
   }),
 });
+
+export const createLessonCommentSchema = z.object({
+  body: z.object({
+    content: z
+      .string()
+      .trim()
+      .min(2, "Comment must be at least 2 characters")
+      .max(2000),
+    parentCommentId: z
+      .string()
+      .regex(/^[0-9a-fA-F]{24}$/, "Invalid parent comment ID")
+      .optional(),
+  }),
+});
