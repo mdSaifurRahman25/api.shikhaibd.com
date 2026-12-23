@@ -3,9 +3,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { sendResponse } from "../../utils/apiResponse.js";
 import {
   clearAuthCookie,
-  extractTokenFromRequest,
   setAuthCookie,
-  verifyAuthToken,
 } from "../../utils/jwt.js";
 import { AppError } from "../../utils/AppError.js";
 import {
@@ -15,6 +13,10 @@ import {
   requestPasswordReset,
   resetPasswordWithOtp,
 } from "./auth.service.js";
+import {
+  bridgeBetterAuthSessionToJwt,
+  verifyGoogleIdTokenAndLogin,
+} from "./google.service.js";
 
 export const register = asyncHandler(async (req: Request, res: Response) => {
   const { user, token } = await registerUser(req.body);
@@ -48,13 +50,11 @@ export const logout = asyncHandler(async (_req: Request, res: Response) => {
 });
 
 export const getMe = asyncHandler(async (req: Request, res: Response) => {
-  const token = extractTokenFromRequest(req);
-  if (!token) {
+  if (!req.user) {
     throw new AppError("Authentication required", 401);
   }
 
-  const decoded = verifyAuthToken(token);
-  const user = await getCurrentUserById(decoded.id);
+  const user = await getCurrentUserById(req.user.id);
 
   sendResponse(res, {
     statusCode: 200,
@@ -62,6 +62,30 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
     data: { user },
   });
 });
+
+export const googleLogin = asyncHandler(async (req: Request, res: Response) => {
+  const { user, token } = await verifyGoogleIdTokenAndLogin(req.body.idToken);
+  setAuthCookie(res, token);
+
+  sendResponse(res, {
+    statusCode: 200,
+    message: "Google login successful",
+    data: { user, token },
+  });
+});
+
+export const betterAuthBridge = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { user, token } = await bridgeBetterAuthSessionToJwt(req);
+    setAuthCookie(res, token);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Google login verified via Better Auth",
+      data: { user, token },
+    });
+  }
+);
 
 export const forgotPassword = asyncHandler(
   async (req: Request, res: Response) => {

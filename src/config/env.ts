@@ -20,6 +20,14 @@ export const env = {
   COOKIE_NAME: process.env.COOKIE_NAME || "shikhai_token",
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN || "",
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "",
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || "",
+  BETTER_AUTH_SECRET:
+    process.env.BETTER_AUTH_SECRET ||
+    process.env.JWT_SECRET ||
+    "dev-better-auth-secret-change-in-prod-32chars",
+  BETTER_AUTH_URL:
+    process.env.BETTER_AUTH_URL ||
+    `http://localhost:${Number(process.env.PORT) || 5000}`,
 
   // Frontend & CORS
   APP_BASE_URL: process.env.APP_BASE_URL || "http://localhost:3000",

@@ -48,3 +48,9 @@ export const resetPasswordSchema = z.object({
       .max(100),
   }),
 });
+
+export const googleIdTokenSchema = z.object({
+  body: z.object({
+    idToken: z.string().min(10, "Google ID token is required"),
+  }),
+});

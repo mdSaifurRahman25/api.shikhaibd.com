@@ -3,8 +3,10 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import morgan from "morgan";
+import { toNodeHandler } from "better-auth/node";
 
 import { env } from "./config/env.js";
+import { getBetterAuth } from "./config/betterAuth.js";
 import apiRoutes from "./routes/index.js";
 import { notFoundHandler } from "./middlewares/notFound.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
@@ -43,6 +45,17 @@ app.use(
 );
 
 app.use(cookieParser());
+
+// Mount Better Auth handler BEFORE express.json() (required for Express 5)
+app.all("/api/auth/{*splat}", (req, res, next) => {
+  try {
+    const handler = toNodeHandler(getBetterAuth());
+    void handler(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
