@@ -72,7 +72,7 @@ app.get("/robots.txt", (_req, res) => {
 app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
-    message: "Shikhai LMS API is running",
+    message: "ShikhaiBD LMS API is running",
     service: "api.shikhaibd.com",
     health: "/health",
   });

@@ -96,7 +96,7 @@ const courseSchema = new Schema<ICourse>(
     academySlug: { type: String, lowercase: true, trim: true, index: true },
     thumbnail: {
       type: String,
-      default: "https://placehold.co/800x450/0f172a/6366f1?text=Shikhai+Course",
+      default: "https://placehold.co/800x450/0f172a/6366f1?text=ShikhaiBD+Course",
     },
     modules: { type: [courseModuleSchema], default: [] },
     isPublished: { type: Boolean, default: true, index: true },

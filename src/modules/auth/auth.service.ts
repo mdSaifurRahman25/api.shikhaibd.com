@@ -94,7 +94,7 @@ export const registerUser = async (input: RegisterInput) => {
   });
 
   console.log(
-    `[Shikhai Email Verification] Code for ${normalizedEmail}: ${verificationOtp}`
+    `[ShikhaiBD Email Verification] Code for ${normalizedEmail}: ${verificationOtp}`
   );
 
   return {
@@ -161,7 +161,7 @@ export const resendEmailVerificationOtp = async (email: string) => {
   await user.save();
 
   console.log(
-    `[Shikhai Email Verification Resend] Code for ${normalizedEmail}: ${verificationOtp}`
+    `[ShikhaiBD Email Verification Resend] Code for ${normalizedEmail}: ${verificationOtp}`
   );
 
   return {

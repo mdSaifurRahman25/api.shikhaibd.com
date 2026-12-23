@@ -117,7 +117,7 @@ const DEMO_COURSES = [
 
 async function runSeed() {
   await connectDB(env.MONGO_URI);
-  console.log("Connected to MongoDB. Seeding Shikhai demo data...");
+  console.log("Connected to MongoDB. Seeding ShikhaiBD demo data...");
 
   const [adminHash, instructorHash, studentHash] = await Promise.all([
     bcrypt.hash("Admin@1234", 10),

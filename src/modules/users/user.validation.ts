@@ -25,7 +25,7 @@ export const updateMyAcademySchema = z.object({
         "Subdomain slug must be 3-40 lowercase letters, numbers, or hyphens"
       )
       .refine((val) => !RESERVED_SLUGS.has(val), {
-        message: "This subdomain is reserved by Shikhai",
+        message: "This subdomain is reserved by ShikhaiBD",
       })
       .optional(),
     customDomain: z

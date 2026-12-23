@@ -83,7 +83,7 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
 };
 
 /**
- * Bridges a verified Better Auth Google session into Shikhai's Mongoose User + JWT.
+ * Bridges a verified Better Auth Google session into ShikhaiBD's Mongoose User + JWT.
  */
 export const bridgeBetterAuthSessionToJwt = async (req: Request) => {
   const auth = getBetterAuth();

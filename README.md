@@ -1,6 +1,6 @@
-# Shikhai LMS — Core REST API (`api.shikhaibd.com`)
+# ShikhaiBD LMS — Core REST API (`api.shikhaibd.com`)
 
-**Shikhai (`shikhaibd.com`)** is a full-stack, multi-tenant Learning Management System (LMS) SaaS engineered for Bangladeshi coaching centers, schools, madrasas, and independent online educators.
+**ShikhaiBD (`shikhaibd.com`)** is a full-stack, multi-tenant Learning Management System (LMS) SaaS engineered for Bangladeshi coaching centers, schools, madrasas, and independent online educators.
 
 This repository contains the **Core LMS Backend API** built with **Node.js, Express 5, TypeScript (ESM `NodeNext`), MongoDB/Mongoose 9, Zod, Better Auth, SSLCommerz, and EPS**.
 
@@ -19,7 +19,7 @@ This repository contains the **Core LMS Backend API** built with **Node.js, Expr
 
 **Problem:** Bangladeshi educators, coaching centers, and madrasas struggle with fragmented workflows—managing students in spreadsheets, collecting fees manually via bKash screenshots, sharing unprotected video links in Facebook groups, and paying USD-billed foreign LMS platforms that lack local BDT gateways.
 
-**Solution:** Shikhai delivers a unified, multi-tenant LMS where any instructor can launch an academy on a free subdomain (`<slug>.shikhaibd.com`) on Day 1, connect a white-label custom domain (`youracademy.com`) anytime, publish gated video/PDF/Q&A courses with atomic seat limits, and collect BDT payments automatically via **SSLCommerz** and **EPS**.
+**Solution:** ShikhaiBD delivers a unified, multi-tenant LMS where any instructor can launch an academy on a free subdomain (`<slug>.shikhaibd.com`) on Day 1, connect a white-label custom domain (`youracademy.com`) anytime, publish gated video/PDF/Q&A courses with atomic seat limits, and collect BDT payments automatically via **SSLCommerz** and **EPS**.
 
 ---
 

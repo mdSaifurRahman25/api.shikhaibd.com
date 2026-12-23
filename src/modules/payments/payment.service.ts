@@ -105,7 +105,7 @@ export const initSslCommerzPayment = async (
   input: InitSslCommerzInput
 ) => {
   const userDoc = await User.findById(actor.id).select("name email phone").lean();
-  const customerName = userDoc?.name || "Shikhai Learner";
+  const customerName = userDoc?.name || "ShikhaiBD Learner";
   const customerEmail = userDoc?.email || actor.email;
   const customerPhone = input.customerPhone || userDoc?.phone || "01700000000";
   const customerAddress = input.customerAddress || "Dhaka, Bangladesh";
@@ -207,7 +207,7 @@ export const initSslCommerzPayment = async (
     failUrl: `${callbackBase}/fail`,
     cancelUrl: `${callbackBase}/cancel`,
     ipnUrl: `${callbackBase}/ipn`,
-    productName: `Shikhai SaaS ${plan.toUpperCase()} Plan (Monthly)`,
+    productName: `ShikhaiBD SaaS ${plan.toUpperCase()} Plan (Monthly)`,
     productCategory: "SaaS Subscription",
     customerName,
     customerEmail,
@@ -335,7 +335,7 @@ export const initEpsPayment = async (
   ipAddress?: string
 ) => {
   const userDoc = await User.findById(actor.id).select("name email phone").lean();
-  const customerName = userDoc?.name || "Shikhai Learner";
+  const customerName = userDoc?.name || "ShikhaiBD Learner";
   const customerEmail = userDoc?.email || actor.email;
   const customerPhone = input.customerPhone || userDoc?.phone || "01700000000";
   const customerAddress = input.customerAddress || "Dhaka, Bangladesh";
@@ -430,7 +430,7 @@ export const initEpsPayment = async (
     merchantTransactionId,
     customerOrderId: payment._id.toString(),
     totalAmount: amount,
-    productName: `Shikhai SaaS ${plan.toUpperCase()} Plan (Monthly)`,
+    productName: `ShikhaiBD SaaS ${plan.toUpperCase()} Plan (Monthly)`,
     productCategory: "SaaS Subscription",
     customerName,
     customerEmail,
