@@ -92,3 +92,101 @@ export const getInstructorDashboard = async (actor: AuthenticatedUser) => {
     enrollments,
   };
 };
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+export const getAdminDashboard = async () => {
+  const [
+    totalUsers,
+    totalInstructors,
+    totalCourses,
+    totalEnrollments,
+    openSupportTickets,
+    verifiedPayments,
+    recentEnrollments,
+    recentPayments,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.countDocuments({ role: "instructor" }),
+    Course.countDocuments(),
+    Enrollment.countDocuments(),
+    SupportTicket.countDocuments({ status: { $ne: "Resolved" } }),
+    Payment.find({ verified: true, status: "completed" })
+      .select("amount paidAt createdAt provider paymentType")
+      .lean(),
+    Enrollment.find()
+      .populate("studentId", "name email")
+      .populate("courseId", "title slug price")
+      .populate("instructorId", "name academyName")
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean(),
+    Payment.find()
+      .populate("userId", "name email")
+      .populate("courseId", "title slug")
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean(),
+  ]);
+
+  const totalRevenueBDT = verifiedPayments.reduce(
+    (sum, p) => sum + (p.amount || 0),
+    0
+  );
+
+  // Build last 6 months revenue chart series from real verified payments
+  const now = new Date();
+  const buckets: { key: string; month: string; revenue: number; transactions: number }[] = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    buckets.push({
+      key,
+      month: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`,
+      revenue: 0,
+      transactions: 0,
+    });
+  }
+
+  const bucketMap = new Map(buckets.map((b) => [b.key, b]));
+  for (const pay of verifiedPayments) {
+    const dt = new Date(pay.paidAt || pay.createdAt);
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    const bucket = bucketMap.get(key);
+    if (bucket) {
+      bucket.revenue += pay.amount || 0;
+      bucket.transactions += 1;
+    }
+  }
+
+  return {
+    stats: {
+      totalUsers,
+      totalInstructors,
+      totalCourses,
+      totalEnrollments,
+      totalRevenueBDT,
+      openSupportTickets,
+    },
+    revenueChart: buckets.map(({ month, revenue, transactions }) => ({
+      month,
+      revenue,
+      transactions,
+    })),
+    recentEnrollments,
+    recentPayments,
+  };
+};

@@ -84,3 +84,76 @@ export const updateMyAcademy = async (
     )
     .lean();
 };
+
+export const listAllUsers = async () => {
+  return User.find()
+    .select(
+      "name email phone role isBlocked academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus createdAt"
+    )
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
+export const updateUserRole = async (
+  targetUserId: string,
+  role: "student" | "instructor" | "moderator" | "support" | "admin",
+  actorId: string
+) => {
+  if (targetUserId === actorId && role !== "admin") {
+    throw new AppError("You cannot remove your own admin role", 400);
+  }
+
+  const user = await User.findByIdAndUpdate(
+    targetUserId,
+    { $set: { role } },
+    { new: true }
+  )
+    .select("name email role isBlocked academyName academySlug")
+    .lean();
+
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+  return user;
+};
+
+export const toggleUserBlock = async (
+  targetUserId: string,
+  isBlocked: boolean,
+  actorId: string
+) => {
+  if (targetUserId === actorId && isBlocked) {
+    throw new AppError("You cannot block your own admin account", 400);
+  }
+
+  const user = await User.findByIdAndUpdate(
+    targetUserId,
+    { $set: { isBlocked } },
+    { new: true }
+  )
+    .select("name email role isBlocked")
+    .lean();
+
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+  return user;
+};
+
+export const verifyUserCustomDomain = async (targetUserId: string) => {
+  const user = await User.findById(targetUserId);
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+  if (!user.customDomain) {
+    throw new AppError("User has not configured a custom domain", 400);
+  }
+
+  user.isCustomDomainVerified = true;
+  await user.save();
+  return {
+    _id: user._id,
+    customDomain: user.customDomain,
+    isCustomDomainVerified: user.isCustomDomainVerified,
+  };
+};

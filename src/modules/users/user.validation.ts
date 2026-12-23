@@ -51,3 +51,15 @@ export const updateMyAcademySchema = z.object({
       .optional(),
   }),
 });
+
+export const updateUserRoleSchema = z.object({
+  body: z.object({
+    role: z.enum(["student", "instructor", "moderator", "support", "admin"]),
+  }),
+});
+
+export const toggleUserBlockSchema = z.object({
+  body: z.object({
+    isBlocked: z.boolean(),
+  }),
+});

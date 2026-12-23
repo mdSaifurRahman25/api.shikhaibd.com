@@ -24,3 +24,14 @@ export const getInstructorDashboard = asyncHandler(
     });
   }
 );
+
+export const getAdminDashboard = asyncHandler(
+  async (_req: Request, res: Response) => {
+    const data = await dashboardService.getAdminDashboard();
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Admin dashboard fetched successfully",
+      data,
+    });
+  }
+);

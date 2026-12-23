@@ -11,5 +11,11 @@ router.get(
   verifyRole("instructor", "moderator", "admin"),
   dashboardController.getInstructorDashboard
 );
+router.get(
+  "/admin",
+  verifyToken,
+  verifyRole("admin"),
+  dashboardController.getAdminDashboard
+);
 
 export default router;
