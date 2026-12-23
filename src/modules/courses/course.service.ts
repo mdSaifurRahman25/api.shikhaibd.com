@@ -105,8 +105,12 @@ export const listPublishedCourses = async (params: ListCoursesParams) => {
   return { courses, meta };
 };
 
-export const getCourseBySlug = async (slug: string) => {
-  const course = await Course.findOne({ slug: slug.toLowerCase().trim() })
+export const getCourseBySlug = async (slugOrId: string) => {
+  const trimmed = slugOrId.trim();
+  const isObjectId = /^[0-9a-fA-F]{24}$/.test(trimmed);
+  const query = isObjectId ? { _id: trimmed } : { slug: trimmed.toLowerCase() };
+
+  const course = await Course.findOne(query)
     .populate("instructorId", "name avatar academyName academySlug academyBrand")
     .lean();
 
