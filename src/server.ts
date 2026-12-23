@@ -1,18 +1,15 @@
-import "dotenv/config";
+import { env } from "./config/env.js";
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
 
-const PORT = Number(process.env.PORT) || 5000;
-const MONGO_URI = process.env.MONGO_URI || "";
-
 const startServer = async (): Promise<void> => {
   try {
-    if (!MONGO_URI) {
+    if (!env.MONGO_URI) {
       throw new Error("MONGO_URI is missing in .env");
     }
-    await connectDB(MONGO_URI);
-    app.listen(PORT, () => {
-      console.log(`Server running on http://localhost:${PORT}`);
+    await connectDB(env.MONGO_URI);
+    app.listen(env.PORT, () => {
+      console.log(`api.shikhaibd.com running on http://localhost:${env.PORT}`);
     });
   } catch (error) {
     console.error("Failed to start server:", error);

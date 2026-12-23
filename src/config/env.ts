@@ -1,0 +1,46 @@
+import "dotenv/config";
+
+const parseCsv = (value: string | undefined, fallback: string[]): string[] => {
+  if (!value) return fallback;
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+};
+
+export const env = {
+  NODE_ENV: process.env.NODE_ENV || "development",
+  IS_PROD: process.env.NODE_ENV === "production",
+  PORT: Number(process.env.PORT) || 5000,
+  MONGO_URI: process.env.MONGO_URI || "",
+
+  // Auth & JWT
+  JWT_SECRET: process.env.JWT_SECRET || "dev-change-this-jwt-secret",
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || "7d",
+  COOKIE_NAME: process.env.COOKIE_NAME || "shikhai_token",
+  COOKIE_DOMAIN: process.env.COOKIE_DOMAIN || "",
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || "",
+
+  // Frontend & CORS
+  APP_BASE_URL: process.env.APP_BASE_URL || "http://localhost:3000",
+  CORS_ORIGINS: parseCsv(process.env.CORS_ORIGINS, [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "https://app.shikhaibd.com",
+    "https://shikhaibd.com",
+    "https://www.shikhaibd.com",
+  ]),
+
+  // SSLCommerz Sandbox / Live
+  SSLCOMMERZ_STORE_ID: process.env.SSLCOMMERZ_STORE_ID || "",
+  SSLCOMMERZ_STORE_PASS: process.env.SSLCOMMERZ_STORE_PASS || "",
+  SSLCOMMERZ_IS_LIVE: process.env.SSLCOMMERZ_IS_LIVE === "true",
+
+  // EPS Sandbox / Live
+  EPS_BASE_URL: process.env.EPS_BASE_URL || "",
+  EPS_USERNAME: process.env.EPS_USERNAME || "",
+  EPS_PASSWORD: process.env.EPS_PASSWORD || "",
+  EPS_HASH_KEY: process.env.EPS_HASH_KEY || "",
+  EPS_MERCHANT_ID: process.env.EPS_MERCHANT_ID || "",
+  EPS_STORE_ID: process.env.EPS_STORE_ID || "",
+} as const;
