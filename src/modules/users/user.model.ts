@@ -18,6 +18,9 @@ export interface IAcademyBrand {
 export interface IUser extends Document {
   name: string;
   email: string;
+  isEmailVerified: boolean;
+  emailVerifyOtpHash?: string;
+  emailVerifyOtpExpiresAt?: Date;
   phone?: string;
   isPhoneVerified: boolean;
   passwordHash?: string;
@@ -64,6 +67,9 @@ const userSchema = new Schema<IUser>(
       trim: true,
       index: true,
     },
+    isEmailVerified: { type: Boolean, default: true },
+    emailVerifyOtpHash: { type: String, select: false },
+    emailVerifyOtpExpiresAt: { type: Date, select: false },
     phone: { type: String, trim: true },
     isPhoneVerified: { type: Boolean, default: false },
     passwordHash: { type: String, select: false },

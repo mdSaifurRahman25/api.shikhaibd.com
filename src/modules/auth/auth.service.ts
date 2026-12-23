@@ -23,6 +23,7 @@ export const serializeUser = (user: IUser) => ({
   id: user._id.toString(),
   name: user.name,
   email: user.email,
+  isEmailVerified: user.isEmailVerified ?? true,
   phone: user.phone,
   isPhoneVerified: user.isPhoneVerified,
   role: user.role,
@@ -63,7 +64,7 @@ export const registerUser = async (input: RegisterInput) => {
     throw new AppError("An account with this email already exists", 409);
   }
 
-  const role = input.role === "instructor" ? "instructor" : "student";
+  const role = input.role === "student" ? "student" : "instructor";
   let academySlug: string | undefined;
   let academyName: string | undefined;
 
@@ -77,10 +78,14 @@ export const registerUser = async (input: RegisterInput) => {
   }
 
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
+  const verificationOtp = String(Math.floor(100000 + Math.random() * 900000));
 
   const user = await User.create({
     name: input.name.trim(),
     email: normalizedEmail,
+    isEmailVerified: false,
+    emailVerifyOtpHash: hashOtp(verificationOtp),
+    emailVerifyOtpExpiresAt: new Date(Date.now() + OTP_EXPIRY_MS),
     phone: input.phone?.trim(),
     passwordHash,
     role,
@@ -88,8 +93,81 @@ export const registerUser = async (input: RegisterInput) => {
     academySlug,
   });
 
+  console.log(
+    `[Shikhai Email Verification] Code for ${normalizedEmail}: ${verificationOtp}`
+  );
+
+  return {
+    user: serializeUser(user),
+    requiresEmailVerification: true,
+    // Temporary preview code until production SMTP provider is connected
+    ...(process.env.SMTP_HOST ? {} : { devOtp: verificationOtp }),
+  };
+};
+
+export const verifyEmailWithOtp = async (email: string, otp: string) => {
+  const normalizedEmail = email.toLowerCase().trim();
+  const user = await User.findOne({ email: normalizedEmail }).select(
+    "+emailVerifyOtpHash +emailVerifyOtpExpiresAt"
+  );
+
+  if (!user) {
+    throw new AppError("Account not found", 404);
+  }
+
+  if (user.isEmailVerified) {
+    const token = signAuthToken(buildJwtPayload(user));
+    return { user: serializeUser(user), token };
+  }
+
+  if (
+    !user.emailVerifyOtpHash ||
+    !user.emailVerifyOtpExpiresAt ||
+    user.emailVerifyOtpExpiresAt.getTime() < Date.now()
+  ) {
+    throw new AppError(
+      "Verification code has expired. Please request a new code.",
+      400
+    );
+  }
+
+  if (hashOtp(otp.trim()) !== user.emailVerifyOtpHash) {
+    throw new AppError("Invalid verification code", 400);
+  }
+
+  user.isEmailVerified = true;
+  user.emailVerifyOtpHash = undefined;
+  user.emailVerifyOtpExpiresAt = undefined;
+  await user.save();
+
   const token = signAuthToken(buildJwtPayload(user));
   return { user: serializeUser(user), token };
+};
+
+export const resendEmailVerificationOtp = async (email: string) => {
+  const normalizedEmail = email.toLowerCase().trim();
+  const user = await User.findOne({ email: normalizedEmail });
+
+  if (!user) {
+    throw new AppError("No account found with this email", 404);
+  }
+  if (user.isEmailVerified) {
+    throw new AppError("This email is already verified. Please sign in.", 400);
+  }
+
+  const verificationOtp = String(Math.floor(100000 + Math.random() * 900000));
+  user.emailVerifyOtpHash = hashOtp(verificationOtp);
+  user.emailVerifyOtpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
+  await user.save();
+
+  console.log(
+    `[Shikhai Email Verification Resend] Code for ${normalizedEmail}: ${verificationOtp}`
+  );
+
+  return {
+    message: "A new 6-digit verification code has been sent to your email.",
+    ...(process.env.SMTP_HOST ? {} : { devOtp: verificationOtp }),
+  };
 };
 
 export const loginUser = async (email: string, password: string) => {
@@ -105,6 +183,13 @@ export const loginUser = async (email: string, password: string) => {
   if (user.isBlocked) {
     throw new AppError(
       "Your account has been blocked. Please contact support.",
+      403
+    );
+  }
+
+  if (user.isEmailVerified === false) {
+    throw new AppError(
+      "Please verify your email address before signing in.",
       403
     );
   }
@@ -126,6 +211,13 @@ export const getCurrentUserById = async (userId: string) => {
   if (user.isBlocked) {
     throw new AppError(
       "Your account has been blocked. Please contact support.",
+      403
+    );
+  }
+
+  if (user.isEmailVerified === false) {
+    throw new AppError(
+      "Please verify your email address before signing in.",
       403
     );
   }

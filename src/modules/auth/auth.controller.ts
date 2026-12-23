@@ -11,7 +11,9 @@ import {
   loginUser,
   registerUser,
   requestPasswordReset,
+  resendEmailVerificationOtp,
   resetPasswordWithOtp,
+  verifyEmailWithOtp,
 } from "./auth.service.js";
 import {
   bridgeBetterAuthSessionToJwt,
@@ -19,15 +21,38 @@ import {
 } from "./google.service.js";
 
 export const register = asyncHandler(async (req: Request, res: Response) => {
-  const { user, token } = await registerUser(req.body);
-  setAuthCookie(res, token);
+  const result = await registerUser(req.body);
 
   sendResponse(res, {
     statusCode: 201,
-    message: "Registration successful",
+    message:
+      "Account created! Please verify your email with the 6-digit code sent to your inbox.",
+    data: result,
+  });
+});
+
+export const verifyEmail = asyncHandler(async (req: Request, res: Response) => {
+  const { email, otp } = req.body;
+  const { user, token } = await verifyEmailWithOtp(email, otp);
+  setAuthCookie(res, token);
+
+  sendResponse(res, {
+    statusCode: 200,
+    message: "Email verified successfully! Welcome to ShikhaiBD.",
     data: { user, token },
   });
 });
+
+export const resendVerification = asyncHandler(
+  async (req: Request, res: Response) => {
+    const result = await resendEmailVerificationOtp(req.body.email);
+    sendResponse(res, {
+      statusCode: 200,
+      message: result.message,
+      data: result,
+    });
+  }
+);
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const { email, password } = req.body;

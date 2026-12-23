@@ -6,7 +6,9 @@ import {
   googleIdTokenSchema,
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
   resetPasswordSchema,
+  verifyEmailSchema,
 } from "./auth.validation.js";
 import {
   betterAuthBridge,
@@ -16,12 +18,20 @@ import {
   login,
   logout,
   register,
+  resendVerification,
   resetPassword,
+  verifyEmail,
 } from "./auth.controller.js";
 
 const router = Router();
 
 router.post("/register", validateRequest(registerSchema), register);
+router.post("/verify-email", validateRequest(verifyEmailSchema), verifyEmail);
+router.post(
+  "/resend-verification",
+  validateRequest(resendVerificationSchema),
+  resendVerification
+);
 router.post("/login", validateRequest(loginSchema), login);
 router.post("/logout", logout);
 router.get("/me", verifyToken, getMe);
