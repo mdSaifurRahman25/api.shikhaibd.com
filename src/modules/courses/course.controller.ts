@@ -1,15 +1,119 @@
-import { Request, Response, NextFunction } from "express";
-import { Course } from "./course.model.js";
+import type { Request, Response } from "express";
+import { asyncHandler } from "../../utils/asyncHandler.js";
+import { sendResponse } from "../../utils/apiResponse.js";
+import { AppError } from "../../utils/AppError.js";
+import {
+  createCourse,
+  deleteCourse,
+  getCourseBySlug,
+  getCoursesByAcademySlug,
+  getInstructorCourses,
+  listPublishedCourses,
+  updateCourse,
+} from "./course.service.js";
+import type { CourseLevel } from "../../types/common.types.js";
 
-export const getCourses = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const courses = await Course.find().sort({ createdAt: -1 });
-    res.status(200).json({ success: true, data: courses });
-  } catch (error) {
-    next(error);
+export const getCourses = asyncHandler(async (req: Request, res: Response) => {
+  const { q, category, level, academySlug, minPrice, maxPrice, sort, page, limit } =
+    req.query;
+
+  const { courses, meta } = await listPublishedCourses({
+    q: typeof q === "string" ? q : undefined,
+    category: typeof category === "string" ? category : undefined,
+    level: typeof level === "string" ? (level as CourseLevel) : undefined,
+    academySlug: typeof academySlug === "string" ? academySlug : undefined,
+    minPrice: minPrice !== undefined ? Number(minPrice) : undefined,
+    maxPrice: maxPrice !== undefined ? Number(maxPrice) : undefined,
+    sort:
+      typeof sort === "string"
+        ? (sort as "newest" | "price_asc" | "price_desc" | "popular")
+        : "newest",
+    page: page !== undefined ? Number(page) : 1,
+    limit: limit !== undefined ? Number(limit) : 9,
+  });
+
+  sendResponse(res, {
+    statusCode: 200,
+    message: "Courses fetched successfully",
+    data: courses,
+    meta: meta as unknown as Record<string, unknown>,
+  });
+});
+
+export const getSingleCourse = asyncHandler(
+  async (req: Request, res: Response) => {
+    const slug = String(req.params.slug || "");
+    const course = await getCourseBySlug(slug);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Course details fetched successfully",
+      data: course,
+    });
   }
-};
+);
+
+export const getAcademyCourses = asyncHandler(
+  async (req: Request, res: Response) => {
+    const academySlug = String(req.params.academySlug || "");
+    const result = await getCoursesByAcademySlug(academySlug);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Academy courses fetched successfully",
+      data: result,
+    });
+  }
+);
+
+export const getMyInstructorCourses = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const courses = await getInstructorCourses(req.user.id);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Instructor courses fetched successfully",
+      data: courses,
+    });
+  }
+);
+
+export const handleCreateCourse = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const course = await createCourse(req.user, req.body);
+
+    sendResponse(res, {
+      statusCode: 201,
+      message: "Course created successfully",
+      data: course,
+    });
+  }
+);
+
+export const handleUpdateCourse = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const course = await updateCourse(String(req.params.id), req.user, req.body);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Course updated successfully",
+      data: course,
+    });
+  }
+);
+
+export const handleDeleteCourse = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.user) throw new AppError("Authentication required", 401);
+    const result = await deleteCourse(String(req.params.id), req.user);
+
+    sendResponse(res, {
+      statusCode: 200,
+      message: "Course deleted successfully",
+      data: result,
+    });
+  }
+);
