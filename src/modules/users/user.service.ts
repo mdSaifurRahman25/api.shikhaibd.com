@@ -269,6 +269,12 @@ export const createMyTeamMember = async (
       403
     );
   }
+  if (!owner.academyName || !owner.academySlug) {
+    throw new AppError(
+      "Please set up your Academy Name and Subdomain before adding team members.",
+      400
+    );
+  }
 
   const normalizedEmail = payload.email.toLowerCase().trim();
   const existing = await User.findOne({ email: normalizedEmail }).lean();

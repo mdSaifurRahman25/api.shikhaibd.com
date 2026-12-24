@@ -162,6 +162,18 @@ export const createCourse = async (
   actor: AuthenticatedUser,
   payload: Partial<ICourse>
 ) => {
+  const ownerId = actor.tenantInstructorId || actor.id;
+  const owner = await User.findById(ownerId)
+    .select("academyName academySlug role")
+    .lean();
+
+  if (actor.role !== "admin" && (!owner?.academyName || !owner?.academySlug)) {
+    throw new AppError(
+      "Please set up your Academy Name and Subdomain in Academy & Domain settings before creating a course.",
+      400
+    );
+  }
+
   const baseSlug = slugify(payload.title || "course") || "course";
   const slugExists = await Course.findOne({ slug: baseSlug });
   const slug = slugExists
