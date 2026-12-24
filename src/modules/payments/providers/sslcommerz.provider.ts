@@ -6,36 +6,51 @@ import type {
   SslCommerzValidationResponse,
 } from "../../../types/payment.types.js";
 
-const getSslCommerzBaseUrl = (): string =>
-  env.SSLCOMMERZ_IS_LIVE
-    ? "https://securepay.sslcommerz.com"
-    : "https://sandbox.sslcommerz.com";
+export interface SslCommerzCredentials {
+  storeId: string;
+  storePass: string;
+  isLive: boolean;
+}
 
-const assertSslCommerzConfigured = () => {
-  if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASS) {
+const resolveSslCredentials = (
+  override?: SslCommerzCredentials
+): SslCommerzCredentials => {
+  const creds: SslCommerzCredentials = override ?? {
+    storeId: env.SSLCOMMERZ_STORE_ID,
+    storePass: env.SSLCOMMERZ_STORE_PASS,
+    isLive: env.SSLCOMMERZ_IS_LIVE,
+  };
+  if (!creds.storeId || !creds.storePass) {
     throw new AppError(
       "SSLCommerz payment gateway is not configured on the server.",
       503
     );
   }
+  return creds;
 };
+
+const getSslCommerzBaseUrl = (isLive: boolean): string =>
+  isLive
+    ? "https://securepay.sslcommerz.com"
+    : "https://sandbox.sslcommerz.com";
 
 /**
  * Initiates an SSLCommerz Sandbox/Live checkout session via official REST v4 API.
  * Returns the hosted GatewayPageURL where the student completes bKash/Nagad/Card payment.
  */
 export const initSslCommerzSession = async (
-  payload: SslCommerzInitPayload
+  payload: SslCommerzInitPayload,
+  overrideCreds?: SslCommerzCredentials
 ): Promise<{
   gatewayPageUrl: string;
   sessionKey: string;
   raw: SslCommerzInitResponse;
 }> => {
-  assertSslCommerzConfigured();
+  const creds = resolveSslCredentials(overrideCreds);
 
   const body = new URLSearchParams({
-    store_id: env.SSLCOMMERZ_STORE_ID,
-    store_passwd: env.SSLCOMMERZ_STORE_PASS,
+    store_id: creds.storeId,
+    store_passwd: creds.storePass,
     total_amount: String(payload.totalAmount),
     currency: payload.currency,
     tran_id: payload.tranId,
@@ -56,7 +71,7 @@ export const initSslCommerzSession = async (
   });
 
   const response = await fetch(
-    `${getSslCommerzBaseUrl()}/gwprocess/v4/api.php`,
+    `${getSslCommerzBaseUrl(creds.isLive)}/gwprocess/v4/api.php`,
     {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -92,19 +107,20 @@ export const initSslCommerzSession = async (
  * NEVER trust a browser redirect alone — always verify `val_id` directly with SSLCommerz.
  */
 export const validateSslCommerzPayment = async (
-  valId: string
+  valId: string,
+  overrideCreds?: SslCommerzCredentials
 ): Promise<SslCommerzValidationResponse> => {
-  assertSslCommerzConfigured();
+  const creds = resolveSslCredentials(overrideCreds);
 
   const query = new URLSearchParams({
     val_id: valId,
-    store_id: env.SSLCOMMERZ_STORE_ID,
-    store_passwd: env.SSLCOMMERZ_STORE_PASS,
+    store_id: creds.storeId,
+    store_passwd: creds.storePass,
     format: "json",
   });
 
   const response = await fetch(
-    `${getSslCommerzBaseUrl()}/validator/api/validationserverAPI.php?${query.toString()}`,
+    `${getSslCommerzBaseUrl(creds.isLive)}/validator/api/validationserverAPI.php?${query.toString()}`,
     { method: "GET" }
   );
 

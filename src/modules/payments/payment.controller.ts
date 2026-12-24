@@ -115,6 +115,24 @@ export const getAllPayments = asyncHandler(async (_req: Request, res: Response) 
   });
 });
 
+export const getCourseFeeQuote = asyncHandler(
+  async (req: Request, res: Response) => {
+    const courseId = String(req.query.courseId || "").trim();
+    if (!courseId) {
+      return sendResponse(res, {
+        statusCode: 400,
+        message: "courseId query parameter is required",
+      });
+    }
+    const quote = await paymentService.getCourseFeeQuote(courseId);
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Fee quote calculated successfully",
+      data: quote,
+    });
+  }
+);
+
 export const initEps = asyncHandler(async (req: Request, res: Response) => {
   const result = await paymentService.initEpsPayment(
     req.user!,

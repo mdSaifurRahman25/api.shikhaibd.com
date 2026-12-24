@@ -27,6 +27,26 @@ export interface ICustomSmtpConfig {
   fromName?: string;
 }
 
+export interface IPaymentGatewayConfig {
+  mode: "platform" | "custom";
+  payoutMethod?: "bkash" | "nagad" | "bank";
+  payoutAccountNumber?: string;
+  payoutAccountName?: string;
+  sslcommerz?: {
+    storeId?: string;
+    storePassEncrypted?: string;
+    isLive?: boolean;
+  };
+  eps?: {
+    baseUrl?: string;
+    username?: string;
+    passwordEncrypted?: string;
+    hashKeyEncrypted?: string;
+    merchantId?: string;
+    storeId?: string;
+  };
+}
+
 export interface IUser extends Document {
   name: string;
   email: string;
@@ -51,6 +71,7 @@ export interface IUser extends Document {
   isCustomDomainVerified: boolean;
   academyBrand?: IAcademyBrand;
   customSmtp?: ICustomSmtpConfig;
+  paymentConfig?: IPaymentGatewayConfig;
   subscriptionPlan: SubscriptionPlan;
   subscriptionStatus: SubscriptionStatus;
   subscriptionExpiresAt?: Date;
@@ -82,6 +103,36 @@ const customSmtpSchema = new Schema<ICustomSmtpConfig>(
     passEncrypted: { type: String, select: false },
     fromEmail: { type: String, trim: true },
     fromName: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
+const paymentGatewayConfigSchema = new Schema<IPaymentGatewayConfig>(
+  {
+    mode: {
+      type: String,
+      enum: ["platform", "custom"],
+      default: "platform",
+    },
+    payoutMethod: {
+      type: String,
+      enum: ["bkash", "nagad", "bank"],
+    },
+    payoutAccountNumber: { type: String, trim: true },
+    payoutAccountName: { type: String, trim: true },
+    sslcommerz: {
+      storeId: { type: String, trim: true },
+      storePassEncrypted: { type: String, select: false },
+      isLive: { type: Boolean, default: false },
+    },
+    eps: {
+      baseUrl: { type: String, trim: true },
+      username: { type: String, trim: true },
+      passwordEncrypted: { type: String, select: false },
+      hashKeyEncrypted: { type: String, select: false },
+      merchantId: { type: String, trim: true },
+      storeId: { type: String, trim: true },
+    },
   },
   { _id: false }
 );
@@ -153,6 +204,10 @@ const userSchema = new Schema<IUser>(
     isCustomDomainVerified: { type: Boolean, default: false },
     academyBrand: { type: academyBrandSchema, default: () => ({}) },
     customSmtp: { type: customSmtpSchema, default: () => ({ enabled: false }) },
+    paymentConfig: {
+      type: paymentGatewayConfigSchema,
+      default: () => ({ mode: "platform" }),
+    },
 
     // SaaS Subscription fields
     subscriptionPlan: {

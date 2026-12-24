@@ -8,13 +8,19 @@ import type {
 
 export interface IPayment extends Document {
   userId: Types.ObjectId;
+  instructorId?: Types.ObjectId;
   enrollmentId?: Types.ObjectId;
   courseId?: Types.ObjectId;
   paymentType: PaymentType;
   subscriptionPlan?: SubscriptionPlan;
   provider: PaymentProvider;
+  gatewayOwner: "platform" | "tenant";
   transactionId: string;
   gatewaySessionId?: string;
+  baseAmount: number;
+  gatewayFeeBDT: number;
+  platformFeeBDT: number;
+  netPayableBDT: number;
   amount: number;
   currency: "BDT";
   status: PaymentStatus;
@@ -31,6 +37,11 @@ const paymentSchema = new Schema<IPayment>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      index: true,
+    },
+    instructorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
       index: true,
     },
     enrollmentId: {
@@ -58,6 +69,12 @@ const paymentSchema = new Schema<IPayment>(
       required: true,
       index: true,
     },
+    gatewayOwner: {
+      type: String,
+      enum: ["platform", "tenant"],
+      default: "platform",
+      index: true,
+    },
     transactionId: {
       type: String,
       required: true,
@@ -65,6 +82,10 @@ const paymentSchema = new Schema<IPayment>(
       trim: true,
     },
     gatewaySessionId: { type: String, trim: true },
+    baseAmount: { type: Number, default: 0, min: 0 },
+    gatewayFeeBDT: { type: Number, default: 0, min: 0 },
+    platformFeeBDT: { type: Number, default: 0, min: 0 },
+    netPayableBDT: { type: Number, default: 0, min: 0 },
     amount: { type: Number, required: true, min: 0 },
     currency: { type: String, enum: ["BDT"], default: "BDT" },
     status: {

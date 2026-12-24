@@ -6,6 +6,9 @@ import { initSslCommerzSchema } from "./payment.validation.js";
 
 const router = Router();
 
+// Public fee breakdown quote for checkout (EPS vs SSLCommerz, Platform vs Tenant)
+router.get("/fee-quote", paymentController.getCourseFeeQuote);
+
 // SSLCommerz Sandbox / Live Gateway Routes
 router.post(
   "/sslcommerz/init",

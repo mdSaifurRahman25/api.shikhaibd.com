@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
+import { decryptSecret } from "../../utils/crypto.js";
 import { Course } from "../courses/course.model.js";
 import { Enrollment } from "../enrollments/enrollment.model.js";
 import {
@@ -12,10 +13,12 @@ import { Payment, type IPayment } from "./payment.model.js";
 import {
   initSslCommerzSession,
   validateSslCommerzPayment,
+  type SslCommerzCredentials,
 } from "./providers/sslcommerz.provider.js";
 import {
   initEpsSession,
   verifyEpsTransactionStatus,
+  type EpsCredentials,
 } from "./providers/eps.provider.js";
 import {
   SAAS_PLAN_PRICES_BDT,
@@ -38,6 +41,152 @@ const generateEpsMerchantTransactionId = (): string => {
 
 const getApiCallbackBaseUrl = (): string =>
   env.BETTER_AUTH_URL.replace(/\/+$/, "");
+
+export interface CourseFeeBreakdown {
+  baseAmount: number;
+  gatewayPercent: number;
+  platformPercent: number;
+  totalFeePercent: number;
+  gatewayFeeBDT: number;
+  platformFeeBDT: number;
+  totalFeeBDT: number;
+  totalPayableBDT: number;
+  netPayableBDT: number;
+  gatewayOwner: "platform" | "tenant";
+}
+
+export const calculateCourseFeeBreakdown = (
+  coursePrice: number,
+  provider: "sslcommerz" | "eps",
+  gatewayOwner: "platform" | "tenant"
+): CourseFeeBreakdown => {
+  if (coursePrice <= 0) {
+    return {
+      baseAmount: 0,
+      gatewayPercent: 0,
+      platformPercent: 0,
+      totalFeePercent: 0,
+      gatewayFeeBDT: 0,
+      platformFeeBDT: 0,
+      totalFeeBDT: 0,
+      totalPayableBDT: 0,
+      netPayableBDT: 0,
+      gatewayOwner,
+    };
+  }
+
+  const gatewayPercent =
+    provider === "eps" ? env.EPS_FEE_PERCENT : env.SSLCOMMERZ_FEE_PERCENT;
+  const platformPercent =
+    gatewayOwner === "platform" ? env.PLATFORM_DISBURSEMENT_FEE_PERCENT : 0;
+
+  const gatewayFeeBDT = Math.ceil((coursePrice * gatewayPercent) / 100);
+  const platformFeeBDT = Math.ceil((coursePrice * platformPercent) / 100);
+  const totalFeeBDT = gatewayFeeBDT + platformFeeBDT;
+
+  return {
+    baseAmount: coursePrice,
+    gatewayPercent,
+    platformPercent,
+    totalFeePercent: Number((gatewayPercent + platformPercent).toFixed(2)),
+    gatewayFeeBDT,
+    platformFeeBDT,
+    totalFeeBDT,
+    totalPayableBDT: coursePrice + totalFeeBDT,
+    netPayableBDT: coursePrice,
+    gatewayOwner,
+  };
+};
+
+interface ResolvedTenantGateway {
+  gatewayOwner: "platform" | "tenant";
+  sslCreds?: SslCommerzCredentials;
+  epsCreds?: EpsCredentials;
+}
+
+const resolveCoursePaymentGateway = async (
+  instructorId: string,
+  provider: "sslcommerz" | "eps"
+): Promise<ResolvedTenantGateway> => {
+  const owner = await User.findById(instructorId)
+    .select(
+      "+paymentConfig.sslcommerz.storePassEncrypted +paymentConfig.eps.passwordEncrypted +paymentConfig.eps.hashKeyEncrypted"
+    )
+    .lean();
+
+  const cfg = owner?.paymentConfig;
+  if (!cfg || cfg.mode !== "custom") {
+    return { gatewayOwner: "platform" };
+  }
+
+  if (
+    provider === "sslcommerz" &&
+    cfg.sslcommerz?.storeId &&
+    cfg.sslcommerz?.storePassEncrypted
+  ) {
+    return {
+      gatewayOwner: "tenant",
+      sslCreds: {
+        storeId: cfg.sslcommerz.storeId,
+        storePass: decryptSecret(cfg.sslcommerz.storePassEncrypted),
+        isLive: Boolean(cfg.sslcommerz.isLive),
+      },
+    };
+  }
+
+  if (
+    provider === "eps" &&
+    cfg.eps?.username &&
+    cfg.eps?.passwordEncrypted &&
+    cfg.eps?.hashKeyEncrypted &&
+    cfg.eps?.merchantId &&
+    cfg.eps?.storeId
+  ) {
+    return {
+      gatewayOwner: "tenant",
+      epsCreds: {
+        baseUrl: cfg.eps.baseUrl || "https://sandboxpgapi.eps.com.bd",
+        username: cfg.eps.username,
+        password: decryptSecret(cfg.eps.passwordEncrypted),
+        hashKey: decryptSecret(cfg.eps.hashKeyEncrypted),
+        merchantId: cfg.eps.merchantId,
+        storeId: cfg.eps.storeId,
+      },
+    };
+  }
+
+  // Fallback safely to ShikhaiBD managed gateway if custom creds for this provider are incomplete
+  return { gatewayOwner: "platform" };
+};
+
+export const getCourseFeeQuote = async (courseId: string) => {
+  const course = await Course.findById(courseId)
+    .select("price instructorId isPublished")
+    .lean();
+  if (!course) {
+    throw new AppError("Course not found", 404);
+  }
+
+  const [sslResolved, epsResolved] = await Promise.all([
+    resolveCoursePaymentGateway(course.instructorId.toString(), "sslcommerz"),
+    resolveCoursePaymentGateway(course.instructorId.toString(), "eps"),
+  ]);
+
+  return {
+    courseId: course._id.toString(),
+    baseAmount: course.price,
+    sslcommerz: calculateCourseFeeBreakdown(
+      course.price,
+      "sslcommerz",
+      sslResolved.gatewayOwner
+    ),
+    eps: calculateCourseFeeBreakdown(
+      course.price,
+      "eps",
+      epsResolved.gatewayOwner
+    ),
+  };
+};
 
 /**
  * Unified idempotent fulfillment executed ONLY after server-to-server gateway validation.
@@ -135,35 +284,54 @@ export const initSslCommerzPayment = async (
       };
     }
 
+    const resolved = await resolveCoursePaymentGateway(
+      course.instructorId.toString(),
+      "sslcommerz"
+    );
+    const fees = calculateCourseFeeBreakdown(
+      course.price,
+      "sslcommerz",
+      resolved.gatewayOwner
+    );
+
     const tranId = generateTransactionId("CRS");
     const payment = await Payment.create({
       userId: actor.id,
+      instructorId: course.instructorId,
       enrollmentId: enrollment._id,
       courseId: course._id,
       paymentType: "course_enrollment",
       provider: "sslcommerz",
+      gatewayOwner: resolved.gatewayOwner,
       transactionId: tranId,
-      amount: course.price,
+      baseAmount: fees.baseAmount,
+      gatewayFeeBDT: fees.gatewayFeeBDT,
+      platformFeeBDT: fees.platformFeeBDT,
+      netPayableBDT: fees.netPayableBDT,
+      amount: fees.totalPayableBDT,
       currency: "BDT",
       status: "pending",
       verified: false,
     });
 
-    const session = await initSslCommerzSession({
-      totalAmount: course.price,
-      currency: "BDT",
-      tranId,
-      successUrl: `${callbackBase}/success`,
-      failUrl: `${callbackBase}/fail`,
-      cancelUrl: `${callbackBase}/cancel`,
-      ipnUrl: `${callbackBase}/ipn`,
-      productName: course.title,
-      productCategory: course.category,
-      customerName,
-      customerEmail,
-      customerPhone,
-      customerAddress,
-    });
+    const session = await initSslCommerzSession(
+      {
+        totalAmount: fees.totalPayableBDT,
+        currency: "BDT",
+        tranId,
+        successUrl: `${callbackBase}/success`,
+        failUrl: `${callbackBase}/fail`,
+        cancelUrl: `${callbackBase}/cancel`,
+        ipnUrl: `${callbackBase}/ipn`,
+        productName: course.title,
+        productCategory: course.category,
+        customerName,
+        customerEmail,
+        customerPhone,
+        customerAddress,
+      },
+      resolved.sslCreds
+    );
 
     payment.gatewaySessionId = session.sessionKey;
     await payment.save();
@@ -172,7 +340,8 @@ export const initSslCommerzPayment = async (
       freeEnrollment: false,
       transactionId: tranId,
       gatewayPageUrl: session.gatewayPageUrl,
-      amount: course.price,
+      amount: fees.totalPayableBDT,
+      feeBreakdown: fees,
       currency: "BDT",
       provider: "sslcommerz",
     };
@@ -251,8 +420,16 @@ export const verifyAndCompleteSslCommerzCallback = async (
     return { tranId, verified: true };
   }
 
-  // Server-to-server validation against SSLCommerz Validator API
-  const validation = await validateSslCommerzPayment(valId);
+  // Server-to-server validation against SSLCommerz Validator API (using tenant creds if custom)
+  let sslCreds: SslCommerzCredentials | undefined;
+  if (payment.gatewayOwner === "tenant" && payment.instructorId) {
+    const resolved = await resolveCoursePaymentGateway(
+      payment.instructorId.toString(),
+      "sslcommerz"
+    );
+    sslCreds = resolved.sslCreds;
+  }
+  const validation = await validateSslCommerzPayment(valId, sslCreds);
 
   const validStatus =
     validation.status === "VALID" || validation.status === "VALIDATED";
@@ -363,35 +540,54 @@ export const initEpsPayment = async (
       };
     }
 
+    const resolved = await resolveCoursePaymentGateway(
+      course.instructorId.toString(),
+      "eps"
+    );
+    const fees = calculateCourseFeeBreakdown(
+      course.price,
+      "eps",
+      resolved.gatewayOwner
+    );
+
     const payment = await Payment.create({
       userId: actor.id,
+      instructorId: course.instructorId,
       enrollmentId: enrollment._id,
       courseId: course._id,
       paymentType: "course_enrollment",
       provider: "eps",
+      gatewayOwner: resolved.gatewayOwner,
       transactionId: merchantTransactionId,
-      amount: course.price,
+      baseAmount: fees.baseAmount,
+      gatewayFeeBDT: fees.gatewayFeeBDT,
+      platformFeeBDT: fees.platformFeeBDT,
+      netPayableBDT: fees.netPayableBDT,
+      amount: fees.totalPayableBDT,
       currency: "BDT",
       status: "pending",
       verified: false,
     });
 
     const query = `merchantTransactionId=${encodeURIComponent(merchantTransactionId)}`;
-    const session = await initEpsSession({
-      merchantTransactionId,
-      customerOrderId: payment._id.toString(),
-      totalAmount: course.price,
-      productName: course.title,
-      productCategory: course.category,
-      customerName,
-      customerEmail,
-      customerPhone,
-      customerAddress,
-      successUrl: `${callbackBase}/success?${query}`,
-      failUrl: `${callbackBase}/fail?${query}`,
-      cancelUrl: `${callbackBase}/cancel?${query}`,
-      ipAddress,
-    });
+    const session = await initEpsSession(
+      {
+        merchantTransactionId,
+        customerOrderId: payment._id.toString(),
+        totalAmount: fees.totalPayableBDT,
+        productName: course.title,
+        productCategory: course.category,
+        customerName,
+        customerEmail,
+        customerPhone,
+        customerAddress,
+        successUrl: `${callbackBase}/success?${query}`,
+        failUrl: `${callbackBase}/fail?${query}`,
+        cancelUrl: `${callbackBase}/cancel?${query}`,
+        ipAddress,
+      },
+      resolved.epsCreds
+    );
 
     payment.gatewaySessionId = session.epsTransactionId;
     await payment.save();
@@ -400,7 +596,8 @@ export const initEpsPayment = async (
       freeEnrollment: false,
       transactionId: merchantTransactionId,
       gatewayPageUrl: session.gatewayPageUrl,
-      amount: course.price,
+      amount: fees.totalPayableBDT,
+      feeBreakdown: fees,
       currency: "BDT",
       provider: "eps" as const,
     };
@@ -476,7 +673,15 @@ export const verifyAndCompleteEpsTransaction = async (
     return { tranId, state: "completed", verified: true };
   }
 
-  const verification = await verifyEpsTransactionStatus(tranId);
+  let epsCreds: EpsCredentials | undefined;
+  if (payment.gatewayOwner === "tenant" && payment.instructorId) {
+    const resolved = await resolveCoursePaymentGateway(
+      payment.instructorId.toString(),
+      "eps"
+    );
+    epsCreds = resolved.epsCreds;
+  }
+  const verification = await verifyEpsTransactionStatus(tranId, epsCreds);
 
   if (verification.state === "completed") {
     if (

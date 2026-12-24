@@ -53,6 +53,13 @@ export const env = {
   EPS_MERCHANT_ID: process.env.EPS_MERCHANT_ID || "",
   EPS_STORE_ID: process.env.EPS_STORE_ID || "",
 
+  // Payment Gateway & Managed Disbursement Fee Percentages
+  EPS_FEE_PERCENT: Number(process.env.EPS_FEE_PERCENT ?? 2.0),
+  SSLCOMMERZ_FEE_PERCENT: Number(process.env.SSLCOMMERZ_FEE_PERCENT ?? 2.5),
+  PLATFORM_DISBURSEMENT_FEE_PERCENT: Number(
+    process.env.PLATFORM_DISBURSEMENT_FEE_PERCENT ?? 1.0
+  ),
+
   // SMTP Email Delivery (Nodemailer)
   SMTP_HOST: process.env.SMTP_HOST || "",
   SMTP_PORT: Number(process.env.SMTP_PORT) || 587,

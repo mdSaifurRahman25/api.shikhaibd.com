@@ -24,32 +24,50 @@ const EPS_CANCELLED_STATUSES = new Set([
   "EXPIRED",
 ]);
 
+export interface EpsCredentials {
+  baseUrl: string;
+  username: string;
+  password: string;
+  hashKey: string;
+  merchantId: string;
+  storeId: string;
+}
+
 let cachedToken: string | null = null;
 let cachedTokenExpiry: number = 0;
 
-const getEpsBaseUrl = (): string =>
-  (env.EPS_BASE_URL || EPS_DEFAULT_SANDBOX_URL).replace(/\/+$/, "");
-
-const assertEpsConfigured = () => {
+const resolveEpsCredentials = (override?: EpsCredentials): EpsCredentials => {
+  const creds: EpsCredentials = override ?? {
+    baseUrl: env.EPS_BASE_URL || EPS_DEFAULT_SANDBOX_URL,
+    username: env.EPS_USERNAME,
+    password: env.EPS_PASSWORD,
+    hashKey: env.EPS_HASH_KEY,
+    merchantId: env.EPS_MERCHANT_ID,
+    storeId: env.EPS_STORE_ID,
+  };
   if (
-    !env.EPS_USERNAME ||
-    !env.EPS_PASSWORD ||
-    !env.EPS_HASH_KEY ||
-    !env.EPS_MERCHANT_ID ||
-    !env.EPS_STORE_ID
+    !creds.username ||
+    !creds.password ||
+    !creds.hashKey ||
+    !creds.merchantId ||
+    !creds.storeId
   ) {
     throw new AppError(
       "EPS payment gateway is not configured on the server.",
       503
     );
   }
+  return {
+    ...creds,
+    baseUrl: (creds.baseUrl || EPS_DEFAULT_SANDBOX_URL).replace(/\/+$/, ""),
+  };
 };
 
 /**
  * Generates EPS HMAC-SHA512 Base64 hash for the `x-hash` header.
  */
-export const generateEpsHash = (value: string): string => {
-  return createHmac("sha512", Buffer.from(env.EPS_HASH_KEY, "utf8"))
+export const generateEpsHash = (value: string, hashKey = env.EPS_HASH_KEY): string => {
+  return createHmac("sha512", Buffer.from(hashKey, "utf8"))
     .update(value, "utf8")
     .digest("base64");
 };
@@ -57,23 +75,30 @@ export const generateEpsHash = (value: string): string => {
 /**
  * Fetches & caches an EPS Bearer token using username/password + HMAC-SHA512 x-hash.
  */
-const getEpsToken = async (forceRefresh = false): Promise<string> => {
-  assertEpsConfigured();
-
-  if (!forceRefresh && cachedToken && Date.now() + 60_000 < cachedTokenExpiry) {
+const getEpsToken = async (
+  creds: EpsCredentials,
+  isCustom: boolean,
+  forceRefresh = false
+): Promise<string> => {
+  if (
+    !isCustom &&
+    !forceRefresh &&
+    cachedToken &&
+    Date.now() + 60_000 < cachedTokenExpiry
+  ) {
     return cachedToken;
   }
 
-  const hash = generateEpsHash(env.EPS_USERNAME);
-  const response = await fetch(`${getEpsBaseUrl()}${EPS_GET_TOKEN_PATH}`, {
+  const hash = generateEpsHash(creds.username, creds.hashKey);
+  const response = await fetch(`${creds.baseUrl}${EPS_GET_TOKEN_PATH}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-hash": hash,
     },
     body: JSON.stringify({
-      userName: env.EPS_USERNAME,
-      password: env.EPS_PASSWORD,
+      userName: creds.username,
+      password: creds.password,
     }),
   });
 
@@ -94,13 +119,15 @@ const getEpsToken = async (forceRefresh = false): Promise<string> => {
     );
   }
 
-  cachedToken = data.token;
-  const parsedExpiry = data.expireDate ? Date.parse(data.expireDate) : NaN;
-  cachedTokenExpiry = Number.isFinite(parsedExpiry)
-    ? parsedExpiry
-    : Date.now() + 5 * 60 * 1000;
+  if (!isCustom) {
+    cachedToken = data.token;
+    const parsedExpiry = data.expireDate ? Date.parse(data.expireDate) : NaN;
+    cachedTokenExpiry = Number.isFinite(parsedExpiry)
+      ? parsedExpiry
+      : Date.now() + 5 * 60 * 1000;
+  }
 
-  return cachedToken;
+  return data.token;
 };
 
 export interface EpsInitPayload {
@@ -120,18 +147,20 @@ export interface EpsInitPayload {
 }
 
 export const initEpsSession = async (
-  payload: EpsInitPayload
+  payload: EpsInitPayload,
+  overrideCreds?: EpsCredentials
 ): Promise<{
   gatewayPageUrl: string;
   epsTransactionId: string;
   raw: Record<string, unknown>;
 }> => {
-  assertEpsConfigured();
+  const isCustom = Boolean(overrideCreds);
+  const creds = resolveEpsCredentials(overrideCreds);
 
-  const hash = generateEpsHash(payload.merchantTransactionId);
+  const hash = generateEpsHash(payload.merchantTransactionId, creds.hashKey);
   const requestBody = {
-    merchantId: env.EPS_MERCHANT_ID,
-    storeId: env.EPS_STORE_ID,
+    merchantId: creds.merchantId,
+    storeId: creds.storeId,
     CustomerOrderId: payload.customerOrderId,
     merchantTransactionId: payload.merchantTransactionId,
     transactionTypeId: 1,
@@ -161,7 +190,7 @@ export const initEpsSession = async (
   };
 
   const executeInit = async (token: string) =>
-    fetch(`${getEpsBaseUrl()}${EPS_INITIALIZE_PATH}`, {
+    fetch(`${creds.baseUrl}${EPS_INITIALIZE_PATH}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -171,11 +200,11 @@ export const initEpsSession = async (
       body: JSON.stringify(requestBody),
     });
 
-  let token = await getEpsToken();
+  let token = await getEpsToken(creds, isCustom);
   let response = await executeInit(token);
 
   if (response.status === 401) {
-    token = await getEpsToken(true);
+    token = await getEpsToken(creds, isCustom, true);
     response = await executeInit(token);
   }
 
@@ -221,12 +250,14 @@ export interface EpsNormalizedStatus {
  * EPS does not send webhooks/IPNs, so callbacks MUST always call this API.
  */
 export const verifyEpsTransactionStatus = async (
-  merchantTransactionId: string
+  merchantTransactionId: string,
+  overrideCreds?: EpsCredentials
 ): Promise<EpsNormalizedStatus> => {
-  assertEpsConfigured();
+  const isCustom = Boolean(overrideCreds);
+  const creds = resolveEpsCredentials(overrideCreds);
 
-  const hash = generateEpsHash(merchantTransactionId);
-  const url = `${getEpsBaseUrl()}${EPS_VERIFY_PATH}?merchantTransactionId=${encodeURIComponent(
+  const hash = generateEpsHash(merchantTransactionId, creds.hashKey);
+  const url = `${creds.baseUrl}${EPS_VERIFY_PATH}?merchantTransactionId=${encodeURIComponent(
     merchantTransactionId
   )}`;
 
@@ -239,11 +270,11 @@ export const verifyEpsTransactionStatus = async (
       },
     });
 
-  let token = await getEpsToken();
+  let token = await getEpsToken(creds, isCustom);
   let response = await executeVerify(token);
 
   if (response.status === 401) {
-    token = await getEpsToken(true);
+    token = await getEpsToken(creds, isCustom, true);
     response = await executeVerify(token);
   }
 

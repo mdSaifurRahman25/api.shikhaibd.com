@@ -62,6 +62,31 @@ export const updateMyAcademySchema = z.object({
         fromName: z.string().trim().max(120).optional().or(z.literal("")),
       })
       .optional(),
+    paymentConfig: z
+      .object({
+        mode: z.enum(["platform", "custom"]).optional(),
+        payoutMethod: z.enum(["bkash", "nagad", "bank"]).optional(),
+        payoutAccountNumber: z.string().trim().max(80).optional().or(z.literal("")),
+        payoutAccountName: z.string().trim().max(100).optional().or(z.literal("")),
+        sslcommerz: z
+          .object({
+            storeId: z.string().trim().max(120).optional().or(z.literal("")),
+            storePass: z.string().max(200).optional().or(z.literal("")),
+            isLive: z.boolean().optional(),
+          })
+          .optional(),
+        eps: z
+          .object({
+            baseUrl: z.string().trim().max(200).optional().or(z.literal("")),
+            username: z.string().trim().max(160).optional().or(z.literal("")),
+            password: z.string().max(200).optional().or(z.literal("")),
+            hashKey: z.string().max(200).optional().or(z.literal("")),
+            merchantId: z.string().trim().max(160).optional().or(z.literal("")),
+            storeId: z.string().trim().max(160).optional().or(z.literal("")),
+          })
+          .optional(),
+      })
+      .optional(),
   }),
 });
 

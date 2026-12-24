@@ -28,6 +28,25 @@ export interface UpdateAcademyPayload {
     fromEmail?: string;
     fromName?: string;
   };
+  paymentConfig?: {
+    mode?: "platform" | "custom";
+    payoutMethod?: "bkash" | "nagad" | "bank";
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+    sslcommerz?: {
+      storeId?: string;
+      storePass?: string;
+      isLive?: boolean;
+    };
+    eps?: {
+      baseUrl?: string;
+      username?: string;
+      password?: string;
+      hashKey?: string;
+      merchantId?: string;
+      storeId?: string;
+    };
+  };
 }
 
 const RESERVED_SLUGS = new Set([
@@ -110,7 +129,9 @@ export const updateMyAcademy = async (
   userId: string,
   payload: UpdateAcademyPayload
 ) => {
-  const user = await User.findById(userId).select("+customSmtp.passEncrypted");
+  const user = await User.findById(userId).select(
+    "+customSmtp.passEncrypted +paymentConfig.sslcommerz.storePassEncrypted +paymentConfig.eps.passwordEncrypted +paymentConfig.eps.hashKeyEncrypted"
+  );
   if (!user) {
     throw new AppError("User not found", 404);
   }
@@ -195,6 +216,75 @@ export const updateMyAcademy = async (
     };
   }
 
+  if (payload.paymentConfig) {
+    const existingPay = user.paymentConfig || { mode: "platform" as const };
+    const existingSsl = existingPay.sslcommerz || {};
+    const existingEps = existingPay.eps || {};
+
+    user.paymentConfig = {
+      mode: payload.paymentConfig.mode ?? existingPay.mode ?? "platform",
+      payoutMethod:
+        payload.paymentConfig.payoutMethod !== undefined
+          ? payload.paymentConfig.payoutMethod
+          : existingPay.payoutMethod,
+      payoutAccountNumber:
+        payload.paymentConfig.payoutAccountNumber !== undefined
+          ? payload.paymentConfig.payoutAccountNumber.trim()
+          : existingPay.payoutAccountNumber,
+      payoutAccountName:
+        payload.paymentConfig.payoutAccountName !== undefined
+          ? payload.paymentConfig.payoutAccountName.trim()
+          : existingPay.payoutAccountName,
+      sslcommerz: payload.paymentConfig.sslcommerz
+        ? {
+            storeId:
+              payload.paymentConfig.sslcommerz.storeId !== undefined
+                ? payload.paymentConfig.sslcommerz.storeId.trim()
+                : existingSsl.storeId,
+            storePassEncrypted:
+              payload.paymentConfig.sslcommerz.storePass &&
+              payload.paymentConfig.sslcommerz.storePass.trim().length > 0
+                ? encryptSecret(payload.paymentConfig.sslcommerz.storePass.trim())
+                : existingSsl.storePassEncrypted,
+            isLive:
+              payload.paymentConfig.sslcommerz.isLive !== undefined
+                ? payload.paymentConfig.sslcommerz.isLive
+                : existingSsl.isLive,
+          }
+        : existingSsl,
+      eps: payload.paymentConfig.eps
+        ? {
+            baseUrl:
+              payload.paymentConfig.eps.baseUrl !== undefined
+                ? payload.paymentConfig.eps.baseUrl.trim()
+                : existingEps.baseUrl,
+            username:
+              payload.paymentConfig.eps.username !== undefined
+                ? payload.paymentConfig.eps.username.trim()
+                : existingEps.username,
+            passwordEncrypted:
+              payload.paymentConfig.eps.password &&
+              payload.paymentConfig.eps.password.trim().length > 0
+                ? encryptSecret(payload.paymentConfig.eps.password.trim())
+                : existingEps.passwordEncrypted,
+            hashKeyEncrypted:
+              payload.paymentConfig.eps.hashKey &&
+              payload.paymentConfig.eps.hashKey.trim().length > 0
+                ? encryptSecret(payload.paymentConfig.eps.hashKey.trim())
+                : existingEps.hashKeyEncrypted,
+            merchantId:
+              payload.paymentConfig.eps.merchantId !== undefined
+                ? payload.paymentConfig.eps.merchantId.trim()
+                : existingEps.merchantId,
+            storeId:
+              payload.paymentConfig.eps.storeId !== undefined
+                ? payload.paymentConfig.eps.storeId.trim()
+                : existingEps.storeId,
+          }
+        : existingEps,
+    };
+  }
+
   await user.save();
 
   // Keep instructor's courses synced with latest academySlug
@@ -207,7 +297,7 @@ export const updateMyAcademy = async (
 
   return User.findById(user._id)
     .select(
-      "name email academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp subscriptionPlan subscriptionStatus"
+      "name email academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp paymentConfig subscriptionPlan subscriptionStatus"
     )
     .lean();
 };
