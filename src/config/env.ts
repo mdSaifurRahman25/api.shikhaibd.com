@@ -51,4 +51,12 @@ export const env = {
   EPS_HASH_KEY: process.env.EPS_HASH_KEY || "",
   EPS_MERCHANT_ID: process.env.EPS_MERCHANT_ID || "",
   EPS_STORE_ID: process.env.EPS_STORE_ID || "",
+
+  // SMTP Email Delivery (Nodemailer)
+  SMTP_HOST: process.env.SMTP_HOST || "",
+  SMTP_PORT: Number(process.env.SMTP_PORT) || 587,
+  SMTP_SECURE: process.env.SMTP_SECURE === "true",
+  SMTP_USER: process.env.SMTP_USER || "",
+  SMTP_PASS: process.env.SMTP_PASS || "",
+  SMTP_FROM: process.env.SMTP_FROM || "",
 } as const;

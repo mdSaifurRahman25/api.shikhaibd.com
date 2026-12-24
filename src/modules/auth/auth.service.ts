@@ -3,7 +3,10 @@ import bcrypt from "bcryptjs";
 import { User, type IUser } from "../users/user.model.js";
 import { AppError } from "../../utils/AppError.js";
 import { signAuthToken } from "../../utils/jwt.js";
-import { env } from "../../config/env.js";
+import {
+  sendPasswordResetOtpEmail,
+  sendVerificationOtpEmail,
+} from "../../utils/mailer.js";
 import type { AuthenticatedUser } from "../../types/common.types.js";
 
 const SALT_ROUNDS = 10;
@@ -93,15 +96,17 @@ export const registerUser = async (input: RegisterInput) => {
     academySlug,
   });
 
-  console.log(
-    `[ShikhaiBD Email Verification] Code for ${normalizedEmail}: ${verificationOtp}`
-  );
+  try {
+    await sendVerificationOtpEmail(normalizedEmail, user.name, verificationOtp);
+  } catch (mailError) {
+    // Roll back unverified account creation if SMTP delivery fails
+    await User.deleteOne({ _id: user._id });
+    throw mailError;
+  }
 
   return {
     user: serializeUser(user),
     requiresEmailVerification: true,
-    // Temporary preview code until production SMTP provider is connected
-    ...(process.env.SMTP_HOST ? {} : { devOtp: verificationOtp }),
   };
 };
 
@@ -160,13 +165,10 @@ export const resendEmailVerificationOtp = async (email: string) => {
   user.emailVerifyOtpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  console.log(
-    `[ShikhaiBD Email Verification Resend] Code for ${normalizedEmail}: ${verificationOtp}`
-  );
+  await sendVerificationOtpEmail(normalizedEmail, user.name, verificationOtp);
 
   return {
     message: "A new 6-digit verification code has been sent to your email.",
-    ...(process.env.SMTP_HOST ? {} : { devOtp: verificationOtp }),
   };
 };
 
@@ -241,14 +243,11 @@ export const requestPasswordReset = async (email: string) => {
   user.resetPasswordOtpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  if (!env.IS_PROD) {
-    console.log(`[DEV PASSWORD RESET OTP] ${normalizedEmail} => ${otp}`);
-  }
+  await sendPasswordResetOtpEmail(normalizedEmail, user.name, otp);
 
   return {
     message:
       "If an account exists with that email, a 6-digit reset OTP has been sent.",
-    ...(!env.IS_PROD ? { devOtp: otp } : {}),
   };
 };
 
