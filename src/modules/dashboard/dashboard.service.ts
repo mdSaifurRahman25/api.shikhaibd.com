@@ -50,64 +50,6 @@ export const getStudentDashboard = async (studentId: string) => {
   };
 };
 
-export const getInstructorDashboard = async (actor: AuthenticatedUser) => {
-  // Team members (invited teacher, moderator, support) operate on their academy owner's tenantInstructorId
-  const instructorId = actor.tenantInstructorId || actor.id;
-
-  const [academy, courses, enrollments] = await Promise.all([
-    User.findById(instructorId)
-      .select(
-        "name email phone academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp paymentConfig subscriptionPlan subscriptionStatus subscriptionExpiresAt"
-      )
-      .lean(),
-    Course.find({ instructorId }).sort({ createdAt: -1 }).lean(),
-    Enrollment.find({ instructorId })
-      .populate("studentId", "name email phone avatar")
-      .populate("courseId", "title slug price seatLimit enrolledCount")
-      .sort({ createdAt: -1 })
-      .lean(),
-  ]);
-
-  const paidEnrollments = enrollments.filter((e) =>
-    ["Paid", "Approved", "Completed"].includes(e.status)
-  );
-  const totalEarningsBDT = paidEnrollments.reduce(
-    (sum, e) => sum + (e.amount || 0),
-    0
-  );
-  const pendingApprovals = enrollments.filter(
-    (e) => e.status === "Paid"
-  ).length;
-
-  return {
-    stats: {
-      totalCourses: courses.length,
-      publishedCourses: courses.filter((c) => c.isPublished).length,
-      totalStudents: paidEnrollments.length,
-      pendingApprovals,
-      totalEarningsBDT,
-    },
-    academy,
-    courses,
-    enrollments,
-  };
-};
-
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 export type AdminDateRange =
   | "today"
   | "yesterday"
@@ -167,6 +109,128 @@ const getDhakaDateBounds = (
       return {};
   }
 };
+
+export const getInstructorDashboard = async (
+  actor: AuthenticatedUser,
+  rawRange?: string
+) => {
+  // Team members (invited teacher, moderator, support) operate on their academy owner's tenantInstructorId
+  const instructorId = actor.tenantInstructorId || actor.id;
+  const range: AdminDateRange =
+    rawRange && VALID_RANGES.has(rawRange as AdminDateRange)
+      ? (rawRange as AdminDateRange)
+      : "all";
+  const { start, end } = getDhakaDateBounds(range);
+  const inRange = (dt: Date): boolean => {
+    if (start && dt < start) return false;
+    if (end && dt >= end) return false;
+    return true;
+  };
+
+  const [academy, courses, enrollments, academyPayments, academyPayouts] =
+    await Promise.all([
+      User.findById(instructorId)
+        .select(
+          "name email phone academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp paymentConfig subscriptionPlan subscriptionStatus subscriptionExpiresAt"
+        )
+        .lean(),
+      Course.find({ instructorId }).sort({ createdAt: -1 }).lean(),
+      Enrollment.find({ instructorId })
+        .populate("studentId", "name email phone avatar")
+        .populate("courseId", "title slug price seatLimit enrolledCount")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Payment.find({
+        instructorId,
+        paymentType: "course_enrollment",
+      })
+        .populate("userId", "name email")
+        .populate("courseId", "title slug")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Payout.find({ instructorId }).select("amountBDT").lean(),
+    ]);
+
+  const paidEnrollments = enrollments.filter((e) =>
+    ["Paid", "Approved", "Completed"].includes(e.status)
+  );
+  const totalEarningsBDT = paidEnrollments.reduce(
+    (sum, e) => sum + (e.amount || 0),
+    0
+  );
+  const pendingApprovals = enrollments.filter(
+    (e) => e.status === "Paid"
+  ).length;
+
+  let rangeEarningsBDT = 0;
+  let epsEarningsBDT = 0;
+  let sslEarningsBDT = 0;
+  let rangeSalesCount = 0;
+  let allTimeManagedPayableBDT = 0;
+
+  for (const p of academyPayments) {
+    if (!p.verified || p.status !== "completed") continue;
+    const net = p.netPayableBDT || p.baseAmount || p.amount || 0;
+    if (p.gatewayOwner !== "tenant") {
+      allTimeManagedPayableBDT += net;
+    }
+
+    const dt = new Date(p.paidAt || p.createdAt);
+    if (!inRange(dt)) continue;
+
+    rangeEarningsBDT += net;
+    rangeSalesCount += 1;
+    if (p.provider === "eps") epsEarningsBDT += net;
+    else if (p.provider === "sslcommerz") sslEarningsBDT += net;
+  }
+
+  const totalDisbursedBDT = academyPayouts.reduce(
+    (sum, r) => sum + (r.amountBDT || 0),
+    0
+  );
+  const pendingPayoutDueBDT = Math.max(
+    0,
+    allTimeManagedPayableBDT - totalDisbursedBDT
+  );
+
+  return {
+    stats: {
+      totalCourses: courses.length,
+      publishedCourses: courses.filter((c) => c.isPublished).length,
+      totalStudents: paidEnrollments.length,
+      pendingApprovals,
+      totalEarningsBDT,
+    },
+    financials: {
+      range,
+      rangeEarningsBDT,
+      epsEarningsBDT,
+      sslEarningsBDT,
+      rangeSalesCount,
+      totalDisbursedBDT,
+      pendingPayoutDueBDT,
+    },
+    academy,
+    courses,
+    enrollments,
+    recentPayments: academyPayments.slice(0, 40),
+  };
+};
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 export const getAdminDashboard = async (rawRange?: string) => {
   const range: AdminDateRange =

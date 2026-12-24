@@ -16,7 +16,12 @@ export const getStudentDashboard = asyncHandler(
 
 export const getInstructorDashboard = asyncHandler(
   async (req: Request, res: Response) => {
-    const data = await dashboardService.getInstructorDashboard(req.user!);
+    const range =
+      typeof req.query.range === "string" ? req.query.range : undefined;
+    const data = await dashboardService.getInstructorDashboard(
+      req.user!,
+      range
+    );
     return sendResponse(res, {
       statusCode: 200,
       message: "Instructor dashboard fetched successfully",
