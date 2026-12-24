@@ -59,3 +59,33 @@ export const getAdminBusinessAnalytics = asyncHandler(
     });
   }
 );
+
+export const getAcademyStudentAnalytics = asyncHandler(
+  async (req: Request, res: Response) => {
+    const studentId = String(req.params.studentId || "").trim();
+    const data = await dashboardService.getAcademyStudentAnalytics(
+      req.user!,
+      studentId
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Student analytics fetched successfully",
+      data,
+    });
+  }
+);
+
+export const getAcademyStaffAnalytics = asyncHandler(
+  async (req: Request, res: Response) => {
+    const memberId = String(req.params.memberId || "").trim();
+    const data = await dashboardService.getAcademyStaffAnalytics(
+      req.user!,
+      memberId
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Team member activity fetched successfully",
+      data,
+    });
+  }
+);

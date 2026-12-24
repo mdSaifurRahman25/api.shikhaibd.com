@@ -12,6 +12,18 @@ router.get(
   dashboardController.getInstructorDashboard
 );
 router.get(
+  "/instructor/students/:studentId",
+  verifyToken,
+  verifyRole("instructor", "moderator", "support", "admin"),
+  dashboardController.getAcademyStudentAnalytics
+);
+router.get(
+  "/instructor/staff/:memberId",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  dashboardController.getAcademyStaffAnalytics
+);
+router.get(
   "/admin",
   verifyToken,
   verifyRole("admin"),

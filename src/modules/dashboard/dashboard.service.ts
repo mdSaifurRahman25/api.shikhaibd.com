@@ -1,4 +1,5 @@
 import { Course } from "../courses/course.model.js";
+import { LessonComment } from "../courses/lessonComment.model.js";
 import { Enrollment } from "../enrollments/enrollment.model.js";
 import { Payment } from "../payments/payment.model.js";
 import { Payout } from "../payouts/payout.model.js";
@@ -768,5 +769,189 @@ export const getAdminBusinessAnalytics = async (
       openStudentTickets,
     },
     topCourses,
+  };
+};
+
+/**
+ * 360-degree individual student analytics scoped strictly to the requesting academy.
+ */
+export const getAcademyStudentAnalytics = async (
+  actor: AuthenticatedUser,
+  studentId: string
+) => {
+  const academyOwnerId = actor.tenantInstructorId || actor.id;
+
+  const student = await User.findById(studentId)
+    .select("name email phone avatar authProvider isBlocked tenantInstructorId tenantScope createdAt")
+    .lean();
+
+  if (!student) {
+    throw new AppError("Student not found", 404);
+  }
+
+  const [enrollments, payments, academyCourseIds, supportTickets] =
+    await Promise.all([
+      Enrollment.find({ instructorId: academyOwnerId, studentId })
+        .populate("courseId", "title slug price category")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Payment.find({
+        instructorId: academyOwnerId,
+        userId: studentId,
+        paymentType: "course_enrollment",
+      })
+        .populate("courseId", "title slug price")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Course.find({ instructorId: academyOwnerId }).distinct("_id"),
+      SupportTicket.find({
+        userId: studentId,
+        tenantInstructorId: academyOwnerId,
+        targetScope: "tenant",
+      })
+        .select("subject category status createdAt updatedAt")
+        .sort({ updatedAt: -1 })
+        .lean(),
+    ]);
+
+  const belongsToTenant =
+    student.tenantInstructorId?.toString() === academyOwnerId ||
+    student.tenantScope === `tenant:${academyOwnerId}` ||
+    enrollments.length > 0 ||
+    payments.length > 0;
+
+  if (!belongsToTenant) {
+    throw new AppError("Student does not belong to your academy", 403);
+  }
+
+  const commentsCount =
+    academyCourseIds.length > 0
+      ? await LessonComment.countDocuments({
+          userId: studentId,
+          courseId: { $in: academyCourseIds },
+        })
+      : 0;
+
+  const paidPayments = payments.filter(
+    (p) => p.verified && p.status === "completed"
+  );
+  const abandonedPayments = payments.filter(
+    (p) => !p.verified || p.status !== "completed"
+  );
+  const totalSpentBDT = paidPayments.reduce(
+    (sum, p) => sum + (p.amount || 0),
+    0
+  );
+  const paidEnrollments = enrollments.filter((e) =>
+    ["Paid", "Approved", "Completed"].includes(e.status)
+  );
+  const completedCourses = enrollments.filter(
+    (e) => e.status === "Completed"
+  ).length;
+
+  return {
+    student: {
+      _id: student._id.toString(),
+      name: student.name,
+      email: student.email,
+      phone: student.phone,
+      avatar: student.avatar,
+      authProvider: student.authProvider,
+      isBlocked: Boolean(student.isBlocked),
+      createdAt: student.createdAt,
+    },
+    summary: {
+      totalPaidCourses: paidEnrollments.length,
+      completedCourses,
+      totalSpentBDT,
+      abandonedCheckoutsCount: abandonedPayments.length,
+      commentsCount,
+      supportTicketsCount: supportTickets.length,
+    },
+    enrollments,
+    payments,
+    abandonedPayments,
+    supportTickets,
+  };
+};
+
+/**
+ * Staff / Teacher performance & activity profile scoped strictly to the academy owner's team.
+ */
+export const getAcademyStaffAnalytics = async (
+  actor: AuthenticatedUser,
+  memberId: string
+) => {
+  const academyOwnerId = actor.tenantInstructorId || actor.id;
+
+  const member = await User.findOne({
+    _id: memberId,
+    tenantInstructorId: academyOwnerId,
+  })
+    .select("name email phone avatar role isBlocked createdAt")
+    .lean();
+
+  if (!member) {
+    throw new AppError("Team member not found in your academy", 404);
+  }
+
+  const [academyCourses, handledTickets, academyCourseIds] = await Promise.all([
+    Course.find({ instructorId: academyOwnerId })
+      .select("title slug price enrolledCount isPublished")
+      .lean(),
+    SupportTicket.find({
+      tenantInstructorId: academyOwnerId,
+      targetScope: "tenant",
+      "messages.senderId": member._id,
+    })
+      .select("subject status updatedAt messages")
+      .sort({ updatedAt: -1 })
+      .limit(20)
+      .lean(),
+    Course.find({ instructorId: academyOwnerId }).distinct("_id"),
+  ]);
+
+  const commentsRepliedCount =
+    academyCourseIds.length > 0
+      ? await LessonComment.countDocuments({
+          userId: member._id,
+          courseId: { $in: academyCourseIds },
+        })
+      : 0;
+
+  const ticketsResolvedCount = handledTickets.filter(
+    (t) => t.status === "Resolved"
+  ).length;
+
+  return {
+    member: {
+      _id: member._id.toString(),
+      name: member.name,
+      email: member.email,
+      phone: member.phone,
+      avatar: member.avatar,
+      role: member.role,
+      isBlocked: Boolean(member.isBlocked),
+      createdAt: member.createdAt,
+    },
+    metrics: {
+      academyCoursesCount: academyCourses.length,
+      totalCourseStudents: academyCourses.reduce(
+        (sum, c) => sum + (c.enrolledCount || 0),
+        0
+      ),
+      commentsRepliedCount,
+      ticketsRepliedCount: handledTickets.length,
+      ticketsResolvedCount,
+    },
+    recentTicketsHandled: handledTickets.map((t) => ({
+      _id: t._id.toString(),
+      subject: t.subject,
+      status: t.status,
+      updatedAt: t.updatedAt,
+      repliesByMember: (t.messages || []).filter(
+        (m) => m.senderId?.toString() === member._id.toString()
+      ).length,
+    })),
   };
 };
