@@ -234,6 +234,22 @@ export const deleteCourse = async (
     throw new AppError("You do not have permission to delete this course", 403);
   }
 
+  // Enterprise Protection: Once a course has even 1 paid/enrolled student,
+  // academy owners cannot delete it (only Platform Super Admin can override if an academy leaves).
+  if (actor.role !== "admin") {
+    const hasSoldEnrollment = await Enrollment.exists({
+      courseId: course._id,
+      status: { $in: ["Paid", "Approved", "Completed"] },
+    });
+
+    if (hasSoldEnrollment || course.enrolledCount > 0) {
+      throw new AppError(
+        "This course cannot be deleted because at least one student has already enrolled/paid. Please Unpublish it instead to hide it from new students.",
+        409
+      );
+    }
+  }
+
   await course.deleteOne();
   return { id: courseId };
 };
