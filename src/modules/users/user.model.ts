@@ -25,6 +25,7 @@ export interface IUser extends Document {
   isPhoneVerified: boolean;
   passwordHash?: string;
   googleId?: string;
+  authProvider: "email" | "google";
   resetPasswordOtpHash?: string;
   resetPasswordOtpExpiresAt?: Date;
   role: UserRole;
@@ -74,6 +75,11 @@ const userSchema = new Schema<IUser>(
     isPhoneVerified: { type: Boolean, default: false },
     passwordHash: { type: String, select: false },
     googleId: { type: String, sparse: true, index: true },
+    authProvider: {
+      type: String,
+      enum: ["email", "google"],
+      default: "email",
+    },
     resetPasswordOtpHash: { type: String, select: false },
     resetPasswordOtpExpiresAt: { type: Date, select: false },
     role: {

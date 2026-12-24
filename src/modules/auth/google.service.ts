@@ -19,9 +19,22 @@ interface VerifiedGoogleIdentity {
 
 const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
   const normalizedEmail = identity.email.toLowerCase().trim();
-  let user = await User.findOne({ email: normalizedEmail });
+  let user = await User.findOne({ email: normalizedEmail }).select(
+    "+passwordHash"
+  );
 
   if (user) {
+    // Strict single-provider rule: block Google login/signup if email was registered manually
+    const isManualEmailAccount =
+      user.authProvider === "email" && Boolean(user.passwordHash) && !user.googleId;
+
+    if (isManualEmailAccount) {
+      throw new AppError(
+        "This email is already registered with email and password. Please sign in using your email and password instead of Google.",
+        409
+      );
+    }
+
     if (user.isBlocked) {
       throw new AppError(
         "Your account has been blocked. Please contact support.",
@@ -32,6 +45,10 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
     let modified = false;
     if (!user.googleId) {
       user.googleId = identity.googleId;
+      modified = true;
+    }
+    if (user.authProvider !== "google") {
+      user.authProvider = "google";
       modified = true;
     }
     if (!user.avatar && identity.avatar) {
@@ -64,6 +81,7 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
       email: normalizedEmail,
       isEmailVerified: true,
       googleId: identity.googleId,
+      authProvider: "google",
       avatar: identity.avatar,
       role: "instructor",
       academyName,

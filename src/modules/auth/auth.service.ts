@@ -62,9 +62,25 @@ interface RegisterInput {
 
 export const registerUser = async (input: RegisterInput) => {
   const normalizedEmail = input.email.toLowerCase().trim();
-  const existing = await User.findOne({ email: normalizedEmail });
+  const existing = await User.findOne({ email: normalizedEmail }).select(
+    "+passwordHash"
+  );
   if (existing) {
-    throw new AppError("An account with this email already exists", 409);
+    const isGoogleAccount =
+      existing.authProvider === "google" ||
+      (Boolean(existing.googleId) && !existing.passwordHash);
+
+    if (isGoogleAccount) {
+      throw new AppError(
+        "This email is already registered with Google. Please click 'Continue with Google' to sign in.",
+        409
+      );
+    }
+
+    throw new AppError(
+      "An account with this email already exists. Please sign in with your email and password.",
+      409
+    );
   }
 
   const role = input.role === "student" ? "student" : "instructor";
@@ -91,6 +107,7 @@ export const registerUser = async (input: RegisterInput) => {
     emailVerifyOtpExpiresAt: new Date(Date.now() + OTP_EXPIRY_MS),
     phone: input.phone?.trim(),
     passwordHash,
+    authProvider: "email",
     role,
     academyName,
     academySlug,
@@ -178,7 +195,21 @@ export const loginUser = async (email: string, password: string) => {
     "+passwordHash"
   );
 
-  if (!user || !user.passwordHash) {
+  if (!user) {
+    throw new AppError("Invalid email or password", 401);
+  }
+
+  if (
+    user.authProvider === "google" ||
+    (!user.passwordHash && Boolean(user.googleId))
+  ) {
+    throw new AppError(
+      "This account was created with Google. Please click 'Continue with Google' to sign in.",
+      400
+    );
+  }
+
+  if (!user.passwordHash) {
     throw new AppError("Invalid email or password", 401);
   }
 
@@ -228,7 +259,9 @@ export const getCurrentUserById = async (userId: string) => {
 
 export const requestPasswordReset = async (email: string) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail });
+  const user = await User.findOne({ email: normalizedEmail }).select(
+    "+passwordHash"
+  );
 
   // Return generic success even if email does not exist to prevent account enumeration
   if (!user) {
@@ -236,6 +269,16 @@ export const requestPasswordReset = async (email: string) => {
       message:
         "If an account exists with that email, a 6-digit reset OTP has been sent.",
     };
+  }
+
+  if (
+    user.authProvider === "google" ||
+    (!user.passwordHash && Boolean(user.googleId))
+  ) {
+    throw new AppError(
+      "This account was created with Google and does not use a manual password. Please sign in with Google.",
+      400
+    );
   }
 
   const otp = String(Math.floor(100000 + Math.random() * 900000));
