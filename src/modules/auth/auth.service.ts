@@ -84,11 +84,44 @@ const resolveTenantOwner = async (
   return null;
 };
 
+interface TenantContext {
+  tenantSlug?: string;
+  tenantHost?: string;
+}
+
+const resolveTenantScope = async (ctx?: TenantContext) => {
+  const isTenant = Boolean(ctx?.tenantSlug || ctx?.tenantHost);
+  if (!isTenant) {
+    return {
+      isTenant: false as const,
+      tenantScope: "platform",
+      tenantOwner: null as IUser | null,
+    };
+  }
+  const tenantOwner = await resolveTenantOwner(ctx?.tenantSlug, ctx?.tenantHost);
+  if (!tenantOwner) {
+    throw new AppError("Academy portal not found", 404);
+  }
+  return {
+    isTenant: true as const,
+    tenantScope: tenantOwner._id.toString(),
+    tenantOwner,
+  };
+};
+
 export const registerUser = async (input: RegisterInput) => {
   const normalizedEmail = input.email.toLowerCase().trim();
-  const existing = await User.findOne({ email: normalizedEmail }).select(
-    "+passwordHash"
-  );
+  const { isTenant, tenantScope, tenantOwner } = await resolveTenantScope({
+    tenantSlug: input.tenantSlug,
+    tenantHost: input.tenantHost,
+  });
+
+  // Check uniqueness ONLY within this tenant namespace (platform vs specific academy)
+  const existing = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).select("+passwordHash");
+
   if (existing) {
     const isGoogleAccount =
       existing.authProvider === "google" ||
@@ -102,23 +135,14 @@ export const registerUser = async (input: RegisterInput) => {
     }
 
     throw new AppError(
-      "An account with this email already exists. Please sign in with your email and password.",
+      "An account with this email already exists here. Please sign in with your email and password.",
       409
     );
   }
 
-  const isTenantContext = Boolean(input.tenantSlug || input.tenantHost);
-  let tenantOwner: IUser | null = null;
-  if (isTenantContext) {
-    tenantOwner = await resolveTenantOwner(input.tenantSlug, input.tenantHost);
-    if (!tenantOwner) {
-      throw new AppError("Academy portal not found", 404);
-    }
-  }
-
   // On a multi-tenant academy domain, public sign-up ALWAYS creates a tenant-scoped Student.
   // On app.shikhaibd.com, sign-up creates an Academy Owner (instructor).
-  const role = isTenantContext
+  const role = isTenant
     ? "student"
     : input.role === "student"
       ? "student"
@@ -148,6 +172,7 @@ export const registerUser = async (input: RegisterInput) => {
   const user = await User.create({
     name: input.name.trim(),
     email: normalizedEmail,
+    tenantScope,
     isEmailVerified: false,
     emailVerifyOtpHash: hashOtp(verificationOtp),
     emailVerifyOtpExpiresAt: new Date(Date.now() + OTP_EXPIRY_MS),
@@ -174,11 +199,17 @@ export const registerUser = async (input: RegisterInput) => {
   };
 };
 
-export const verifyEmailWithOtp = async (email: string, otp: string) => {
+export const verifyEmailWithOtp = async (
+  email: string,
+  otp: string,
+  tenantContext?: TenantContext
+) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail }).select(
-    "+emailVerifyOtpHash +emailVerifyOtpExpiresAt"
-  );
+  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const user = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).select("+emailVerifyOtpHash +emailVerifyOtpExpiresAt");
 
   if (!user) {
     throw new AppError("Account not found", 404);
@@ -213,9 +244,13 @@ export const verifyEmailWithOtp = async (email: string, otp: string) => {
   return { user: serializeUser(user), token };
 };
 
-export const resendEmailVerificationOtp = async (email: string) => {
+export const resendEmailVerificationOtp = async (
+  email: string,
+  tenantContext?: TenantContext
+) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail });
+  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const user = await User.findOne({ email: normalizedEmail, tenantScope });
 
   if (!user) {
     throw new AppError("No account found with this email", 404);
@@ -239,12 +274,29 @@ export const resendEmailVerificationOtp = async (email: string) => {
 export const loginUser = async (
   email: string,
   password: string,
-  tenantContext?: { tenantSlug?: string; tenantHost?: string }
+  tenantContext?: TenantContext
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail }).select(
-    "+passwordHash"
+  const { isTenant, tenantScope, tenantOwner } = await resolveTenantScope(
+    tenantContext
   );
+
+  // Look up user strictly inside their namespace (platform OR specific academy)
+  let user = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).select("+passwordHash");
+
+  // On a tenant domain, also allow the academy owner themselves or a global demo student
+  if (!user && isTenant && tenantOwner) {
+    user = await User.findOne({
+      email: normalizedEmail,
+      $or: [
+        { _id: tenantOwner._id },
+        { tenantScope: "platform", role: "student" },
+      ],
+    }).select("+passwordHash");
+  }
 
   if (!user) {
     throw new AppError("Invalid email or password", 401);
@@ -283,43 +335,6 @@ export const loginUser = async (
     throw new AppError("Invalid email or password", 401);
   }
 
-  // Enforce strict Multi-Tenant Isolation
-  const isTenantLogin = Boolean(
-    tenantContext?.tenantSlug || tenantContext?.tenantHost
-  );
-  if (isTenantLogin) {
-    const tenantOwner = await resolveTenantOwner(
-      tenantContext?.tenantSlug,
-      tenantContext?.tenantHost
-    );
-    if (!tenantOwner) {
-      throw new AppError("Academy portal not found", 404);
-    }
-
-    const belongsToThisAcademy =
-      user._id.equals(tenantOwner._id) ||
-      Boolean(
-        user.tenantInstructorId &&
-          user.tenantInstructorId.equals(tenantOwner._id)
-      ) ||
-      (user.role === "student" && !user.tenantInstructorId);
-
-    if (!belongsToThisAcademy) {
-      throw new AppError(
-        "This account does not belong to this academy portal. Please sign in on your own academy URL.",
-        403
-      );
-    }
-  } else {
-    // Central app.shikhaibd.com login: block tenant-scoped staff/teachers from entering central SaaS workspace
-    if (user.tenantInstructorId && user.role !== "admin") {
-      throw new AppError(
-        "Team members and academy students must sign in directly through their academy portal URL.",
-        403
-      );
-    }
-  }
-
   const token = signAuthToken(buildJwtPayload(user));
   return { user: serializeUser(user), token };
 };
@@ -345,11 +360,16 @@ export const getCurrentUserById = async (userId: string) => {
   return serializeUser(user);
 };
 
-export const requestPasswordReset = async (email: string) => {
+export const requestPasswordReset = async (
+  email: string,
+  tenantContext?: TenantContext
+) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail }).select(
-    "+passwordHash"
-  );
+  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const user = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).select("+passwordHash");
 
   // Return generic success even if email does not exist to prevent account enumeration
   if (!user) {
@@ -385,12 +405,15 @@ export const requestPasswordReset = async (email: string) => {
 export const resetPasswordWithOtp = async (
   email: string,
   otp: string,
-  newPassword: string
+  newPassword: string,
+  tenantContext?: TenantContext
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await User.findOne({ email: normalizedEmail }).select(
-    "+resetPasswordOtpHash +resetPasswordOtpExpiresAt"
-  );
+  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const user = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).select("+resetPasswordOtpHash +resetPasswordOtpExpiresAt");
 
   if (
     !user ||

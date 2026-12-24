@@ -277,10 +277,14 @@ export const createMyTeamMember = async (
   }
 
   const normalizedEmail = payload.email.toLowerCase().trim();
-  const existing = await User.findOne({ email: normalizedEmail }).lean();
+  const tenantScope = owner._id.toString();
+  const existing = await User.findOne({
+    email: normalizedEmail,
+    tenantScope,
+  }).lean();
   if (existing) {
     throw new AppError(
-      "A user with this email already exists. Please use a different email.",
+      "A user with this email already exists in your academy.",
       409
     );
   }
@@ -289,6 +293,7 @@ export const createMyTeamMember = async (
   const member = await User.create({
     name: payload.name.trim(),
     email: normalizedEmail,
+    tenantScope,
     phone: payload.phone?.trim(),
     passwordHash,
     authProvider: "email",

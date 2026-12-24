@@ -32,8 +32,11 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const verifyEmail = asyncHandler(async (req: Request, res: Response) => {
-  const { email, otp } = req.body;
-  const { user, token } = await verifyEmailWithOtp(email, otp);
+  const { email, otp, tenantSlug, tenantHost } = req.body;
+  const { user, token } = await verifyEmailWithOtp(email, otp, {
+    tenantSlug,
+    tenantHost,
+  });
   setAuthCookie(res, token);
 
   sendResponse(res, {
@@ -45,7 +48,11 @@ export const verifyEmail = asyncHandler(async (req: Request, res: Response) => {
 
 export const resendVerification = asyncHandler(
   async (req: Request, res: Response) => {
-    const result = await resendEmailVerificationOtp(req.body.email);
+    const { email, tenantSlug, tenantHost } = req.body;
+    const result = await resendEmailVerificationOtp(email, {
+      tenantSlug,
+      tenantHost,
+    });
     sendResponse(res, {
       statusCode: 200,
       message: result.message,
@@ -117,7 +124,11 @@ export const betterAuthBridge = asyncHandler(
 
 export const forgotPassword = asyncHandler(
   async (req: Request, res: Response) => {
-    const result = await requestPasswordReset(req.body.email);
+    const { email, tenantSlug, tenantHost } = req.body;
+    const result = await requestPasswordReset(email, {
+      tenantSlug,
+      tenantHost,
+    });
     sendResponse(res, {
       statusCode: 200,
       message: result.message,
@@ -128,8 +139,11 @@ export const forgotPassword = asyncHandler(
 
 export const resetPassword = asyncHandler(
   async (req: Request, res: Response) => {
-    const { email, otp, newPassword } = req.body;
-    const result = await resetPasswordWithOtp(email, otp, newPassword);
+    const { email, otp, newPassword, tenantSlug, tenantHost } = req.body;
+    const result = await resetPasswordWithOtp(email, otp, newPassword, {
+      tenantSlug,
+      tenantHost,
+    });
     sendResponse(res, {
       statusCode: 200,
       message: result.message,

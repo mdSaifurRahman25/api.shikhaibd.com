@@ -44,12 +44,16 @@ export const verifyEmailSchema = z.object({
   body: z.object({
     email: z.string().trim().email("Please enter a valid email address"),
     otp: z.string().trim().length(6, "Verification code must be 6 digits"),
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 
 export const resendVerificationSchema = z.object({
   body: z.object({
     email: z.string().trim().email("Please enter a valid email address"),
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 
@@ -65,6 +69,8 @@ export const loginSchema = z.object({
 export const forgotPasswordSchema = z.object({
   body: z.object({
     email: z.string().trim().email("Please enter a valid email address"),
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 
@@ -73,6 +79,8 @@ export const resetPasswordSchema = z.object({
     email: z.string().trim().email("Please enter a valid email address"),
     otp: z.string().trim().length(6, "OTP must be 6 digits"),
     newPassword: strongPasswordSchema,
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 

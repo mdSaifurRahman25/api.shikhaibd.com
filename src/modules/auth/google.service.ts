@@ -19,9 +19,10 @@ interface VerifiedGoogleIdentity {
 
 const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
   const normalizedEmail = identity.email.toLowerCase().trim();
-  let user = await User.findOne({ email: normalizedEmail }).select(
-    "+passwordHash"
-  );
+  let user = await User.findOne({
+    email: normalizedEmail,
+    tenantScope: "platform",
+  }).select("+passwordHash");
 
   if (user) {
     // Strict single-provider rule: block Google login/signup if email was registered manually
@@ -68,6 +69,7 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
     user = await User.create({
       name: displayName,
       email: normalizedEmail,
+      tenantScope: "platform",
       isEmailVerified: true,
       googleId: identity.googleId,
       authProvider: "google",

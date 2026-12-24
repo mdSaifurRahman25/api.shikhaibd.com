@@ -30,6 +30,7 @@ export interface IUser extends Document {
   resetPasswordOtpHash?: string;
   resetPasswordOtpExpiresAt?: Date;
   role: UserRole;
+  tenantScope: string;
   tenantInstructorId?: Types.ObjectId;
   isBlocked: boolean;
   avatar?: string;
@@ -65,8 +66,16 @@ const userSchema = new Schema<IUser>(
     email: {
       type: String,
       required: true,
-      unique: true,
       lowercase: true,
+      trim: true,
+      index: true,
+    },
+    // Multi-tenant namespace: "platform" for app.shikhaibd.com owners/admins,
+    // or tenantInstructorId string for academy students/teachers/staff.
+    tenantScope: {
+      type: String,
+      required: true,
+      default: "platform",
       trim: true,
       index: true,
     },
@@ -133,5 +142,9 @@ const userSchema = new Schema<IUser>(
   },
   { timestamps: true }
 );
+
+// Compound unique index: allows the same email to exist independently across
+// app.shikhaibd.com ("platform") and multiple white-label tenant academies!
+userSchema.index({ email: 1, tenantScope: 1 }, { unique: true });
 
 export const User = model<IUser>("User", userSchema);
