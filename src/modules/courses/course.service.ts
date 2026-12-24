@@ -29,7 +29,13 @@ const sanitizePublicCurriculum = (modules: ICourseModule[]) =>
       title: lesson.title,
       durationMinutes: lesson.durationMinutes,
       isFreePreview: lesson.isFreePreview,
-      ...(lesson.isFreePreview ? { videoUrl: lesson.videoUrl } : {}),
+      ...(lesson.isFreePreview
+        ? {
+            videoUrl: lesson.videoUrl,
+            textContent: lesson.textContent,
+            attachments: lesson.attachments || [],
+          }
+        : {}),
     })),
   }));
 
