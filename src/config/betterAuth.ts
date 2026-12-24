@@ -25,7 +25,7 @@ const getMongoClient = (): MongoClient => {
 
 const createBetterAuthInstance = () => {
   const client = getMongoClient();
-  const db = client.db();
+  const db = client.db(env.MONGO_DB_NAME);
   const hasGoogle = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
   return betterAuth({
