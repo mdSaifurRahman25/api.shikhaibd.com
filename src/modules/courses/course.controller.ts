@@ -17,14 +17,25 @@ import {
 import type { CourseLevel } from "../../types/common.types.js";
 
 export const getCourses = asyncHandler(async (req: Request, res: Response) => {
-  const { q, category, level, academySlug, minPrice, maxPrice, sort, page, limit } =
-    req.query;
+  const {
+    q,
+    category,
+    level,
+    academySlug,
+    tenantHost,
+    minPrice,
+    maxPrice,
+    sort,
+    page,
+    limit,
+  } = req.query;
 
   const { courses, meta } = await listPublishedCourses({
     q: typeof q === "string" ? q : undefined,
     category: typeof category === "string" ? category : undefined,
     level: typeof level === "string" ? (level as CourseLevel) : undefined,
     academySlug: typeof academySlug === "string" ? academySlug : undefined,
+    tenantHost: typeof tenantHost === "string" ? tenantHost : undefined,
     minPrice: minPrice !== undefined ? Number(minPrice) : undefined,
     maxPrice: maxPrice !== undefined ? Number(maxPrice) : undefined,
     sort:
@@ -46,7 +57,11 @@ export const getCourses = asyncHandler(async (req: Request, res: Response) => {
 export const getSingleCourse = asyncHandler(
   async (req: Request, res: Response) => {
     const slug = String(req.params.slug || "");
-    const course = await getCourseBySlug(slug);
+    const academySlug =
+      typeof req.query.academySlug === "string" ? req.query.academySlug : undefined;
+    const tenantHost =
+      typeof req.query.tenantHost === "string" ? req.query.tenantHost : undefined;
+    const course = await getCourseBySlug(slug, { academySlug, tenantHost });
 
     sendResponse(res, {
       statusCode: 200,

@@ -44,6 +44,7 @@ export interface ListCoursesParams {
   category?: string;
   level?: CourseLevel;
   academySlug?: string;
+  tenantHost?: string;
   minPrice?: number;
   maxPrice?: number;
   sort?: "newest" | "price_asc" | "price_desc" | "popular";
@@ -51,12 +52,75 @@ export interface ListCoursesParams {
   limit?: number;
 }
 
+const normalizeHost = (host: string): string =>
+  host
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .replace(/^www\./, "");
+
+const resolveTenantOwner = async (
+  academySlug?: string,
+  tenantHost?: string
+) => {
+  const cleanSlug = academySlug?.toLowerCase().trim();
+  const cleanHost = tenantHost ? normalizeHost(tenantHost) : "";
+
+  if (!cleanSlug && !cleanHost) return null;
+
+  if (cleanSlug) {
+    return User.findOne({
+      academySlug: cleanSlug,
+      role: { $in: ["instructor", "admin"] },
+      isBlocked: false,
+    })
+      .select("_id name academyName academySlug customDomain")
+      .lean();
+  }
+
+  return User.findOne({
+    customDomain: { $in: [cleanHost, `www.${cleanHost}`] },
+    isCustomDomainVerified: true,
+    role: { $in: ["instructor", "admin"] },
+    isBlocked: false,
+  })
+    .select("_id name academyName academySlug customDomain")
+    .lean();
+};
+
 export const listPublishedCourses = async (params: ListCoursesParams) => {
   const page = Math.max(1, Number(params.page) || 1);
   const limit = Math.min(50, Math.max(1, Number(params.limit) || 9));
   const skip = (page - 1) * limit;
 
   const filter: Record<string, unknown> = { isPublished: true };
+  const categoryFilter: Record<string, unknown> = { isPublished: true };
+  let academyName: string | undefined;
+
+  if (params.academySlug || params.tenantHost) {
+    const tenantOwner = await resolveTenantOwner(
+      params.academySlug,
+      params.tenantHost
+    );
+    if (!tenantOwner) {
+      return {
+        courses: [],
+        meta: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 1,
+          categories: [],
+          academyName: undefined,
+        },
+      };
+    }
+
+    filter.instructorId = tenantOwner._id;
+    categoryFilter.instructorId = tenantOwner._id;
+    academyName = tenantOwner.academyName?.trim() || tenantOwner.name;
+  }
 
   if (params.q && params.q.trim()) {
     const regex = new RegExp(params.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
@@ -69,10 +133,6 @@ export const listPublishedCourses = async (params: ListCoursesParams) => {
 
   if (params.level) {
     filter.level = params.level;
-  }
-
-  if (params.academySlug) {
-    filter.academySlug = params.academySlug.toLowerCase().trim();
   }
 
   if (params.minPrice !== undefined || params.maxPrice !== undefined) {
@@ -99,21 +159,25 @@ export const listPublishedCourses = async (params: ListCoursesParams) => {
       .limit(limit)
       .lean(),
     Course.countDocuments(filter),
-    Course.distinct("category", { isPublished: true }),
+    Course.distinct("category", categoryFilter),
   ]);
 
-  const meta: PaginationMeta & { categories: string[] } = {
+  const meta: PaginationMeta & { categories: string[]; academyName?: string } = {
     page,
     limit,
     total,
     totalPages: Math.max(1, Math.ceil(total / limit)),
     categories,
+    ...(academyName ? { academyName } : {}),
   };
 
   return { courses, meta };
 };
 
-export const getCourseBySlug = async (slugOrId: string) => {
+export const getCourseBySlug = async (
+  slugOrId: string,
+  tenantScope?: { academySlug?: string; tenantHost?: string }
+) => {
   const trimmed = slugOrId.trim();
   const isObjectId = /^[0-9a-fA-F]{24}$/.test(trimmed);
   const query = isObjectId ? { _id: trimmed } : { slug: trimmed.toLowerCase() };
@@ -124,6 +188,23 @@ export const getCourseBySlug = async (slugOrId: string) => {
 
   if (!course) {
     throw new AppError("Course not found", 404);
+  }
+
+  if (tenantScope?.academySlug || tenantScope?.tenantHost) {
+    const tenantOwner = await resolveTenantOwner(
+      tenantScope.academySlug,
+      tenantScope.tenantHost
+    );
+    const courseOwnerId =
+      typeof course.instructorId === "object" &&
+      course.instructorId &&
+      "_id" in course.instructorId
+        ? String((course.instructorId as { _id: unknown })._id)
+        : String(course.instructorId);
+
+    if (!tenantOwner || courseOwnerId !== tenantOwner._id.toString()) {
+      throw new AppError("Course not found in this academy", 404);
+    }
   }
 
   return {
