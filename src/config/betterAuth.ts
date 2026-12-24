@@ -34,7 +34,11 @@ const createBetterAuthInstance = () => {
     basePath: "/api/auth",
     // Omit `{ client }` to disable multi-document transactions on standalone MongoDB
     database: mongodbAdapter(db),
-    trustedOrigins: env.CORS_ORIGINS,
+    trustedOrigins: [
+      ...env.CORS_ORIGINS,
+      "https://*.shikhaibd.com",
+      ...(!env.IS_PROD ? ["http://*.localhost:3000"] : []),
+    ],
     advanced:
       env.IS_PROD && env.COOKIE_DOMAIN
         ? {

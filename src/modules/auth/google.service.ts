@@ -17,11 +17,68 @@ interface VerifiedGoogleIdentity {
   avatar?: string;
 }
 
-const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
+interface GoogleTenantContext {
+  tenantSlug?: string;
+  tenantHost?: string;
+}
+
+const normalizeHost = (host: string): string =>
+  host
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .replace(/^www\./, "");
+
+const resolveGoogleTenantScope = async (
+  tenant?: GoogleTenantContext
+): Promise<{ tenantScope: string; tenantInstructorId?: string }> => {
+  const cleanSlug = tenant?.tenantSlug?.toLowerCase().trim();
+  const cleanHost = tenant?.tenantHost ? normalizeHost(tenant.tenantHost) : "";
+
+  if (!cleanSlug && !cleanHost) {
+    return { tenantScope: "platform" };
+  }
+
+  const owner = cleanSlug
+    ? await User.findOne({
+        academySlug: cleanSlug,
+        role: { $in: ["instructor", "admin"] },
+        isBlocked: false,
+      })
+        .select("_id")
+        .lean()
+    : await User.findOne({
+        customDomain: { $in: [cleanHost, `www.${cleanHost}`] },
+        isCustomDomainVerified: true,
+        role: { $in: ["instructor", "admin"] },
+        isBlocked: false,
+      })
+        .select("_id")
+        .lean();
+
+  if (!owner) {
+    throw new AppError("Academy portal not found", 404);
+  }
+
+  return {
+    tenantScope: `tenant:${owner._id.toString()}`,
+    tenantInstructorId: owner._id.toString(),
+  };
+};
+
+const findOrCreateGoogleUser = async (
+  identity: VerifiedGoogleIdentity,
+  tenant?: GoogleTenantContext
+) => {
   const normalizedEmail = identity.email.toLowerCase().trim();
+  const { tenantScope, tenantInstructorId } =
+    await resolveGoogleTenantScope(tenant);
+  const isTenantSignup = tenantScope !== "platform";
+
   let user = await User.findOne({
     email: normalizedEmail,
-    tenantScope: "platform",
+    tenantScope,
   }).select("+passwordHash");
 
   if (user) {
@@ -69,12 +126,13 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
     user = await User.create({
       name: displayName,
       email: normalizedEmail,
-      tenantScope: "platform",
+      tenantScope,
+      ...(tenantInstructorId ? { tenantInstructorId } : {}),
       isEmailVerified: true,
       googleId: identity.googleId,
       authProvider: "google",
       avatar: identity.avatar,
-      role: "instructor",
+      role: isTenantSignup ? "student" : "instructor",
     });
   }
 
@@ -105,12 +163,24 @@ export const bridgeBetterAuthSessionToJwt = async (req: Request) => {
     );
   }
 
-  return findOrCreateGoogleUser({
-    email: session.user.email,
-    name: session.user.name || session.user.email.split("@")[0],
-    googleId: session.user.id,
-    avatar: session.user.image ?? undefined,
-  });
+  const body = (req.body || {}) as {
+    tenantSlug?: unknown;
+    tenantHost?: unknown;
+  };
+  const tenantSlug =
+    typeof body.tenantSlug === "string" ? body.tenantSlug : undefined;
+  const tenantHost =
+    typeof body.tenantHost === "string" ? body.tenantHost : undefined;
+
+  return findOrCreateGoogleUser(
+    {
+      email: session.user.email,
+      name: session.user.name || session.user.email.split("@")[0],
+      googleId: session.user.id,
+      avatar: session.user.image ?? undefined,
+    },
+    { tenantSlug, tenantHost }
+  );
 };
 
 /**
