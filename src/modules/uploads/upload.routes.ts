@@ -52,6 +52,28 @@ const videoUpload = multer({
   },
 });
 
+const ALLOWED_DOC_MIME = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 20 * 1024 * 1024, // 20 MB max
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_DOC_MIME.has(file.mimetype)) {
+      cb(new AppError("Only PDF, Word, or PowerPoint files are allowed", 400));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
 const router = Router();
 
 router.post(
@@ -59,6 +81,14 @@ router.post(
   verifyToken,
   imageUpload.single("file"),
   uploadController.handleUploadImage
+);
+
+router.post(
+  "/document",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  documentUpload.single("file"),
+  uploadController.handleUploadDocument
 );
 
 router.post(

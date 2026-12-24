@@ -66,3 +66,22 @@ export const handleUploadVideo = asyncHandler(
     });
   }
 );
+
+export const handleUploadDocument = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.file || !req.file.buffer) {
+      throw new AppError("Please select a document file to upload", 400);
+    }
+
+    const result = await uploadService.uploadDocumentFile(
+      req.file.buffer,
+      req.file.originalname
+    );
+
+    return sendResponse(res, {
+      statusCode: 201,
+      message: "Resource uploaded successfully",
+      data: result,
+    });
+  }
+);

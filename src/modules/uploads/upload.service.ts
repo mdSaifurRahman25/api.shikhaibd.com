@@ -89,6 +89,55 @@ export const uploadImageToCloudinary = async (
   });
 };
 
+export interface UploadedDocumentResult {
+  url: string;
+  publicId: string;
+  bytes: number;
+  originalName: string;
+}
+
+/**
+ * Uploads a course resource document (PDF, DOCX, PPTX) to cloud storage
+ * under `shikhaibd/documents`.
+ */
+export const uploadDocumentFile = async (
+  buffer: Buffer,
+  originalName: string
+): Promise<UploadedDocumentResult> => {
+  ensureCloudinaryConfigured();
+
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: "shikhaibd/documents",
+        resource_type: "auto",
+        use_filename: true,
+        unique_filename: true,
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(
+            new AppError(
+              error?.message || "Document upload failed. Please try again.",
+              502
+            )
+          );
+          return;
+        }
+
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+          bytes: result.bytes,
+          originalName,
+        });
+      }
+    );
+
+    uploadStream.end(buffer);
+  });
+};
+
 export interface BunnyVideoInitResult {
   videoId: string;
   libraryId: string;
