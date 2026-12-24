@@ -55,7 +55,7 @@ export const getInstructorDashboard = async (actor: AuthenticatedUser) => {
   const [academy, courses, enrollments] = await Promise.all([
     User.findById(instructorId)
       .select(
-        "name email phone academyName academySlug customDomain isCustomDomainVerified academyBrand subscriptionPlan subscriptionStatus subscriptionExpiresAt"
+        "name email phone academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp subscriptionPlan subscriptionStatus subscriptionExpiresAt"
       )
       .lean(),
     Course.find({ instructorId }).sort({ createdAt: -1 }).lean(),

@@ -6,6 +6,7 @@ import { signAuthToken } from "../../utils/jwt.js";
 import {
   sendPasswordResetOtpEmail,
   sendVerificationOtpEmail,
+  type EmailBrandContext,
 } from "../../utils/mailer.js";
 import type { AuthenticatedUser } from "../../types/common.types.js";
 
@@ -71,7 +72,7 @@ const resolveTenantOwner = async (
       academySlug: tenantSlug.toLowerCase().trim(),
       role: { $in: ["instructor", "admin"] },
       isBlocked: false,
-    });
+    }).select("+customSmtp.passEncrypted");
   }
   if (tenantHost) {
     const cleanHost = tenantHost.toLowerCase().trim().split(":")[0];
@@ -79,9 +80,21 @@ const resolveTenantOwner = async (
       customDomain: cleanHost,
       isCustomDomainVerified: true,
       isBlocked: false,
-    });
+    }).select("+customSmtp.passEncrypted");
   }
   return null;
+};
+
+const buildTenantEmailBrand = (
+  tenantOwner: IUser | null
+): EmailBrandContext | undefined => {
+  if (!tenantOwner) return undefined;
+  return {
+    brandName:
+      tenantOwner.academyName?.trim() || `${tenantOwner.name.trim()} Academy`,
+    replyTo: tenantOwner.email,
+    customSmtp: tenantOwner.customSmtp,
+  };
 };
 
 interface TenantContext {
@@ -186,7 +199,12 @@ export const registerUser = async (input: RegisterInput) => {
   });
 
   try {
-    await sendVerificationOtpEmail(normalizedEmail, user.name, verificationOtp);
+    await sendVerificationOtpEmail(
+      normalizedEmail,
+      user.name,
+      verificationOtp,
+      buildTenantEmailBrand(tenantOwner)
+    );
   } catch (mailError) {
     // Roll back unverified account creation if SMTP delivery fails
     await User.deleteOne({ _id: user._id });
@@ -249,7 +267,7 @@ export const resendEmailVerificationOtp = async (
   tenantContext?: TenantContext
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const { tenantScope, tenantOwner } = await resolveTenantScope(tenantContext);
   const user = await User.findOne({ email: normalizedEmail, tenantScope });
 
   if (!user) {
@@ -264,7 +282,12 @@ export const resendEmailVerificationOtp = async (
   user.emailVerifyOtpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  await sendVerificationOtpEmail(normalizedEmail, user.name, verificationOtp);
+  await sendVerificationOtpEmail(
+    normalizedEmail,
+    user.name,
+    verificationOtp,
+    buildTenantEmailBrand(tenantOwner)
+  );
 
   return {
     message: "A new 6-digit verification code has been sent to your email.",
@@ -365,7 +388,7 @@ export const requestPasswordReset = async (
   tenantContext?: TenantContext
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const { tenantScope } = await resolveTenantScope(tenantContext);
+  const { tenantScope, tenantOwner } = await resolveTenantScope(tenantContext);
   const user = await User.findOne({
     email: normalizedEmail,
     tenantScope,
@@ -394,7 +417,12 @@ export const requestPasswordReset = async (
   user.resetPasswordOtpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
   await user.save();
 
-  await sendPasswordResetOtpEmail(normalizedEmail, user.name, otp);
+  await sendPasswordResetOtpEmail(
+    normalizedEmail,
+    user.name,
+    otp,
+    buildTenantEmailBrand(tenantOwner)
+  );
 
   return {
     message:

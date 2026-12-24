@@ -16,6 +16,17 @@ export interface IAcademyBrand {
   youtubeUrl?: string;
 }
 
+export interface ICustomSmtpConfig {
+  enabled: boolean;
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  user?: string;
+  passEncrypted?: string;
+  fromEmail?: string;
+  fromName?: string;
+}
+
 export interface IUser extends Document {
   name: string;
   email: string;
@@ -39,6 +50,7 @@ export interface IUser extends Document {
   customDomain?: string;
   isCustomDomainVerified: boolean;
   academyBrand?: IAcademyBrand;
+  customSmtp?: ICustomSmtpConfig;
   subscriptionPlan: SubscriptionPlan;
   subscriptionStatus: SubscriptionStatus;
   subscriptionExpiresAt?: Date;
@@ -56,6 +68,20 @@ const academyBrandSchema = new Schema<IAcademyBrand>(
     whatsapp: { type: String, trim: true },
     facebookUrl: { type: String, trim: true },
     youtubeUrl: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
+const customSmtpSchema = new Schema<ICustomSmtpConfig>(
+  {
+    enabled: { type: Boolean, default: false },
+    host: { type: String, trim: true },
+    port: { type: Number, default: 587 },
+    secure: { type: Boolean, default: false },
+    user: { type: String, trim: true },
+    passEncrypted: { type: String, select: false },
+    fromEmail: { type: String, trim: true },
+    fromName: { type: String, trim: true },
   },
   { _id: false }
 );
@@ -126,6 +152,7 @@ const userSchema = new Schema<IUser>(
     },
     isCustomDomainVerified: { type: Boolean, default: false },
     academyBrand: { type: academyBrandSchema, default: () => ({}) },
+    customSmtp: { type: customSmtpSchema, default: () => ({ enabled: false }) },
 
     // SaaS Subscription fields
     subscriptionPlan: {

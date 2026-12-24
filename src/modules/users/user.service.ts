@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { User } from "./user.model.js";
 import { Course } from "../courses/course.model.js";
 import { AppError } from "../../utils/AppError.js";
+import { encryptSecret } from "../../utils/crypto.js";
 
 export interface UpdateAcademyPayload {
   academyName?: string;
@@ -16,6 +17,16 @@ export interface UpdateAcademyPayload {
     whatsapp?: string;
     facebookUrl?: string;
     youtubeUrl?: string;
+  };
+  customSmtp?: {
+    enabled?: boolean;
+    host?: string;
+    port?: number;
+    secure?: boolean;
+    user?: string;
+    pass?: string;
+    fromEmail?: string;
+    fromName?: string;
   };
 }
 
@@ -99,7 +110,7 @@ export const updateMyAcademy = async (
   userId: string,
   payload: UpdateAcademyPayload
 ) => {
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).select("+customSmtp.passEncrypted");
   if (!user) {
     throw new AppError("User not found", 404);
   }
@@ -146,6 +157,44 @@ export const updateMyAcademy = async (
     };
   }
 
+  if (payload.customSmtp) {
+    const existingSmtp = user.customSmtp || { enabled: false };
+    user.customSmtp = {
+      enabled:
+        payload.customSmtp.enabled !== undefined
+          ? payload.customSmtp.enabled
+          : existingSmtp.enabled,
+      host:
+        payload.customSmtp.host !== undefined
+          ? payload.customSmtp.host.trim()
+          : existingSmtp.host,
+      port:
+        payload.customSmtp.port !== undefined
+          ? Number(payload.customSmtp.port) || 587
+          : existingSmtp.port || 587,
+      secure:
+        payload.customSmtp.secure !== undefined
+          ? payload.customSmtp.secure
+          : existingSmtp.secure,
+      user:
+        payload.customSmtp.user !== undefined
+          ? payload.customSmtp.user.trim()
+          : existingSmtp.user,
+      passEncrypted:
+        payload.customSmtp.pass && payload.customSmtp.pass.trim().length > 0
+          ? encryptSecret(payload.customSmtp.pass.trim())
+          : existingSmtp.passEncrypted,
+      fromEmail:
+        payload.customSmtp.fromEmail !== undefined
+          ? payload.customSmtp.fromEmail.trim()
+          : existingSmtp.fromEmail,
+      fromName:
+        payload.customSmtp.fromName !== undefined
+          ? payload.customSmtp.fromName.trim()
+          : existingSmtp.fromName,
+    };
+  }
+
   await user.save();
 
   // Keep instructor's courses synced with latest academySlug
@@ -158,7 +207,7 @@ export const updateMyAcademy = async (
 
   return User.findById(user._id)
     .select(
-      "name email academyName academySlug customDomain isCustomDomainVerified academyBrand subscriptionPlan subscriptionStatus"
+      "name email academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp subscriptionPlan subscriptionStatus"
     )
     .lean();
 };

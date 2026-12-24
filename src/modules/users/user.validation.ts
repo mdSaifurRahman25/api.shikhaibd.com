@@ -50,6 +50,18 @@ export const updateMyAcademySchema = z.object({
         youtubeUrl: z.string().trim().max(300).optional(),
       })
       .optional(),
+    customSmtp: z
+      .object({
+        enabled: z.boolean().optional(),
+        host: z.string().trim().max(200).optional().or(z.literal("")),
+        port: z.coerce.number().int().min(1).max(65535).optional(),
+        secure: z.boolean().optional(),
+        user: z.string().trim().max(200).optional().or(z.literal("")),
+        pass: z.string().max(200).optional().or(z.literal("")),
+        fromEmail: z.string().trim().email().optional().or(z.literal("")),
+        fromName: z.string().trim().max(120).optional().or(z.literal("")),
+      })
+      .optional(),
   }),
 });
 
