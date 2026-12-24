@@ -44,3 +44,29 @@ export const replyTicket = asyncHandler(async (req: Request, res: Response) => {
     data: ticket,
   });
 });
+
+export const getAcademyTickets = asyncHandler(
+  async (req: Request, res: Response) => {
+    const tickets = await supportService.getTenantSupportTickets(req.user!);
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Academy student support tickets fetched successfully",
+      data: tickets,
+    });
+  }
+);
+
+export const replyAcademyTicket = asyncHandler(
+  async (req: Request, res: Response) => {
+    const ticket = await supportService.replyTenantSupportTicket(
+      String(req.params.id),
+      req.user!,
+      req.body
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Student support ticket updated successfully",
+      data: ticket,
+    });
+  }
+);

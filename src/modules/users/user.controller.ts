@@ -53,6 +53,17 @@ export const handleListAllUsers = asyncHandler(
   }
 );
 
+export const handleCreatePlatformStaff = asyncHandler(
+  async (req: Request, res: Response) => {
+    const staff = await userService.createPlatformStaff(req.body);
+    return sendResponse(res, {
+      statusCode: 201,
+      message: `Platform ${req.body.role} created successfully`,
+      data: staff,
+    });
+  }
+);
+
 export const handleUpdateUserRole = asyncHandler(
   async (req: Request, res: Response) => {
     const user = await userService.updateUserRole(

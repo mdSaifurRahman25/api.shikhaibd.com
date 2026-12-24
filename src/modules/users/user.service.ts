@@ -303,11 +303,70 @@ export const updateMyAcademy = async (
 };
 
 export const listAllUsers = async () => {
-  return User.find()
+  // Super Admin governance scope:
+  // - Platform team (admin, moderator, support)
+  // - Multi-tenant Academy Owners (tenantScope: "platform", role: "instructor")
+  // - Multi-tenant Academy Support/Moderators (for credential recovery & support governance)
+  // Excludes tenant students and tenant teachers (privately managed by each academy).
+  return User.find({
+    $or: [
+      {
+        tenantScope: "platform",
+        role: { $in: ["admin", "moderator", "support", "instructor"] },
+      },
+      {
+        tenantScope: { $ne: "platform" },
+        role: { $in: ["moderator", "support"] },
+      },
+    ],
+  })
     .select(
-      "name email phone role isBlocked academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus createdAt"
+      "name email phone role tenantScope tenantInstructorId isBlocked academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus createdAt"
     )
+    .populate("tenantInstructorId", "academyName academySlug")
     .sort({ createdAt: -1 })
+    .lean();
+};
+
+export const createPlatformStaff = async (payload: {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  role: "admin" | "moderator" | "support";
+}) => {
+  const normalizedEmail = payload.email.toLowerCase().trim();
+  const existing = await User.findOne({
+    email: normalizedEmail,
+    tenantScope: "platform",
+  })
+    .select("_id")
+    .lean();
+
+  if (existing) {
+    throw new AppError(
+      "A platform account with this email already exists.",
+      409
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(payload.password, 10);
+  const created = await User.create({
+    name: payload.name.trim(),
+    email: normalizedEmail,
+    phone: payload.phone?.trim() || undefined,
+    passwordHash,
+    authProvider: "email",
+    isEmailVerified: true,
+    role: payload.role,
+    tenantScope: "platform",
+    isBlocked: false,
+  });
+
+  return User.findById(created._id)
+    .select(
+      "name email phone role tenantScope isBlocked createdAt"
+    )
     .lean();
 };
 

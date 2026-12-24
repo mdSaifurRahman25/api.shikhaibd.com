@@ -3,6 +3,7 @@ import * as userController from "./user.controller.js";
 import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import {
+  createPlatformStaffSchema,
   createTeamMemberSchema,
   toggleUserBlockSchema,
   updateMyAcademySchema,
@@ -64,6 +65,13 @@ router.delete(
 
 // Admin User Management Routes
 router.get("/", verifyToken, verifyRole("admin"), userController.handleListAllUsers);
+router.post(
+  "/platform-staff",
+  verifyToken,
+  verifyRole("admin"),
+  validateRequest(createPlatformStaffSchema),
+  userController.handleCreatePlatformStaff
+);
 router.patch(
   "/:id/role",
   verifyToken,

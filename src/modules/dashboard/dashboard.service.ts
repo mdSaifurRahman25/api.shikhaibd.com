@@ -209,7 +209,10 @@ export const getAdminDashboard = async (rawRange?: string) => {
     User.countDocuments({ role: "student" }),
     Course.countDocuments(),
     Enrollment.countDocuments(),
-    SupportTicket.countDocuments({ status: { $ne: "Resolved" } }),
+    SupportTicket.countDocuments({
+      status: { $ne: "Resolved" },
+      targetScope: { $ne: "tenant" },
+    }),
     Payment.find({ verified: true, status: "completed" })
       .select(
         "amount baseAmount netPayableBDT platformFeeBDT gatewayOwner paidAt createdAt provider paymentType"

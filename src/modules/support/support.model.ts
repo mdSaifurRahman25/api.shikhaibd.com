@@ -3,6 +3,8 @@ import type { SupportTicketStatus } from "../../types/common.types.js";
 
 export interface ISupportTicket extends Document {
   userId: Types.ObjectId;
+  targetScope: "platform" | "tenant";
+  tenantInstructorId?: Types.ObjectId;
   subject: string;
   category: "billing" | "technical" | "custom_domain" | "general";
   message: string;
@@ -19,6 +21,17 @@ const supportTicketSchema = new Schema<ISupportTicket>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      index: true,
+    },
+    targetScope: {
+      type: String,
+      enum: ["platform", "tenant"],
+      default: "platform",
+      index: true,
+    },
+    tenantInstructorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
       index: true,
     },
     subject: { type: String, required: true, trim: true },

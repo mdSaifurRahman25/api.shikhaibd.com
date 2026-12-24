@@ -17,6 +17,19 @@ router.post(
 );
 router.get("/my", verifyToken, supportController.getMyTickets);
 router.get(
+  "/academy",
+  verifyToken,
+  verifyRole("instructor", "moderator", "support", "admin"),
+  supportController.getAcademyTickets
+);
+router.patch(
+  "/academy/:id/reply",
+  verifyToken,
+  verifyRole("instructor", "moderator", "support", "admin"),
+  validateRequest(replySupportTicketSchema),
+  supportController.replyAcademyTicket
+);
+router.get(
   "/",
   verifyToken,
   verifyRole("admin", "support"),
