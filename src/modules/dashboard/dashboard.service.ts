@@ -1,6 +1,7 @@
 import { Course } from "../courses/course.model.js";
 import { Enrollment } from "../enrollments/enrollment.model.js";
 import { Payment } from "../payments/payment.model.js";
+import { Payout } from "../payouts/payout.model.js";
 import { SupportTicket } from "../support/support.model.js";
 import { User } from "../users/user.model.js";
 import type { AuthenticatedUser } from "../../types/common.types.js";
@@ -106,25 +107,126 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
-export const getAdminDashboard = async () => {
+export type AdminDateRange =
+  | "today"
+  | "yesterday"
+  | "7d"
+  | "14d"
+  | "28d"
+  | "month"
+  | "all";
+
+const VALID_RANGES = new Set<AdminDateRange>([
+  "today",
+  "yesterday",
+  "7d",
+  "14d",
+  "28d",
+  "month",
+  "all",
+]);
+
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const getDhakaDateBounds = (
+  range: AdminDateRange
+): { start?: Date; end?: Date } => {
+  if (range === "all") return {};
+
+  const dhakaNow = new Date(Date.now() + DHAKA_OFFSET_MS);
+  const startOfTodayDhakaMs =
+    Date.UTC(
+      dhakaNow.getUTCFullYear(),
+      dhakaNow.getUTCMonth(),
+      dhakaNow.getUTCDate()
+    ) - DHAKA_OFFSET_MS;
+
+  switch (range) {
+    case "today":
+      return { start: new Date(startOfTodayDhakaMs) };
+    case "yesterday":
+      return {
+        start: new Date(startOfTodayDhakaMs - DAY_MS),
+        end: new Date(startOfTodayDhakaMs),
+      };
+    case "7d":
+      return { start: new Date(startOfTodayDhakaMs - 6 * DAY_MS) };
+    case "14d":
+      return { start: new Date(startOfTodayDhakaMs - 13 * DAY_MS) };
+    case "28d":
+      return { start: new Date(startOfTodayDhakaMs - 27 * DAY_MS) };
+    case "month": {
+      const startOfMonthDhakaMs =
+        Date.UTC(dhakaNow.getUTCFullYear(), dhakaNow.getUTCMonth(), 1) -
+        DHAKA_OFFSET_MS;
+      return { start: new Date(startOfMonthDhakaMs) };
+    }
+    default:
+      return {};
+  }
+};
+
+export const getAdminDashboard = async (rawRange?: string) => {
+  const range: AdminDateRange =
+    rawRange && VALID_RANGES.has(rawRange as AdminDateRange)
+      ? (rawRange as AdminDateRange)
+      : "all";
+  const { start, end } = getDhakaDateBounds(range);
+
   const [
     totalUsers,
-    totalInstructors,
+    superAdmins,
+    platformModerators,
+    platformSupportStaff,
+    academyOwners,
+    academyTeamStaff,
+    totalStudents,
     totalCourses,
     totalEnrollments,
     openSupportTickets,
     verifiedPayments,
+    allPayouts,
+    courseCountByInstructor,
+    studentCountByInstructor,
     recentEnrollments,
     recentPayments,
   ] = await Promise.all([
     User.countDocuments(),
-    User.countDocuments({ role: "instructor" }),
+    User.countDocuments({ role: "admin" }),
+    User.countDocuments({ role: "moderator", tenantScope: "platform" }),
+    User.countDocuments({ role: "support", tenantScope: "platform" }),
+    User.find({ role: "instructor", tenantScope: "platform" })
+      .select(
+        "name email academyName academySlug customDomain isCustomDomainVerified paymentConfig.mode subscriptionPlan subscriptionStatus isBlocked createdAt"
+      )
+      .sort({ createdAt: -1 })
+      .lean(),
+    User.countDocuments({
+      tenantScope: { $ne: "platform" },
+      role: { $in: ["instructor", "moderator", "support"] },
+    }),
+    User.countDocuments({ role: "student" }),
     Course.countDocuments(),
     Enrollment.countDocuments(),
     SupportTicket.countDocuments({ status: { $ne: "Resolved" } }),
     Payment.find({ verified: true, status: "completed" })
-      .select("amount paidAt createdAt provider paymentType")
+      .select(
+        "amount baseAmount netPayableBDT platformFeeBDT gatewayOwner paidAt createdAt provider paymentType"
+      )
       .lean(),
+    Payout.find().select("amountBDT").lean(),
+    Course.aggregate<{ _id: string; count: number }>([
+      { $group: { _id: { $toString: "$instructorId" }, count: { $sum: 1 } } },
+    ]),
+    Enrollment.aggregate<{ _id: string; count: number }>([
+      {
+        $match: {
+          status: { $in: ["Paid", "Approved", "Completed"] },
+        },
+      },
+      { $group: { _id: { $toString: "$instructorId" }, count: { $sum: 1 } } },
+    ]),
     Enrollment.find()
       .populate("studentId", "name email")
       .populate("courseId", "title slug price")
@@ -135,19 +237,88 @@ export const getAdminDashboard = async () => {
     Payment.find()
       .populate("userId", "name email")
       .populate("courseId", "title slug")
+      .populate("instructorId", "name academyName academySlug")
       .sort({ createdAt: -1 })
-      .limit(30)
+      .limit(40)
       .lean(),
   ]);
 
-  const totalRevenueBDT = verifiedPayments.reduce(
-    (sum, p) => sum + (p.amount || 0),
+  const inSelectedRange = (dt: Date): boolean => {
+    if (start && dt < start) return false;
+    if (end && dt >= end) return false;
+    return true;
+  };
+
+  let totalRevenueBDT = 0;
+  let allTimeManagedOwnerPayableBDT = 0;
+
+  let managedGrossCollectedBDT = 0;
+  let managedTransactions = 0;
+  let managedOwnerPayableBDT = 0;
+  let managedPlatformProfitBDT = 0;
+
+  const epsStats = { collectedBDT: 0, profitBDT: 0, transactions: 0 };
+  const sslStats = { collectedBDT: 0, profitBDT: 0, transactions: 0 };
+
+  let saasSubscriptionRevenueBDT = 0;
+  let saasSubscriptionCount = 0;
+
+  for (const p of verifiedPayments) {
+    const amount = p.amount || 0;
+    const ownerPayable = p.netPayableBDT || p.baseAmount || amount;
+    const profit = p.platformFeeBDT || 0;
+    const isManagedCourse =
+      p.paymentType === "course_enrollment" && p.gatewayOwner !== "tenant";
+    const isSaasSub = p.paymentType === "saas_subscription";
+
+    if (isManagedCourse || isSaasSub) {
+      totalRevenueBDT += amount;
+    }
+    if (isManagedCourse) {
+      allTimeManagedOwnerPayableBDT += ownerPayable;
+    }
+
+    const paidDate = new Date(p.paidAt || p.createdAt);
+    if (!inSelectedRange(paidDate)) continue;
+
+    if (isManagedCourse) {
+      managedGrossCollectedBDT += amount;
+      managedTransactions += 1;
+      managedOwnerPayableBDT += ownerPayable;
+      managedPlatformProfitBDT += profit;
+
+      if (p.provider === "eps") {
+        epsStats.collectedBDT += amount;
+        epsStats.profitBDT += profit;
+        epsStats.transactions += 1;
+      } else if (p.provider === "sslcommerz") {
+        sslStats.collectedBDT += amount;
+        sslStats.profitBDT += profit;
+        sslStats.transactions += 1;
+      }
+    } else if (isSaasSub) {
+      saasSubscriptionRevenueBDT += amount;
+      saasSubscriptionCount += 1;
+    }
+  }
+
+  const totalDisbursedAllTimeBDT = allPayouts.reduce(
+    (sum, r) => sum + (r.amountBDT || 0),
     0
   );
+  const pendingPayoutDueAllTimeBDT = Math.max(
+    0,
+    allTimeManagedOwnerPayableBDT - totalDisbursedAllTimeBDT
+  );
 
-  // Build last 6 months revenue chart series from real verified payments
+  // Build last 6 months revenue chart series from platform-collected verified payments
   const now = new Date();
-  const buckets: { key: string; month: string; revenue: number; transactions: number }[] = [];
+  const buckets: {
+    key: string;
+    month: string;
+    revenue: number;
+    transactions: number;
+  }[] = [];
   for (let i = 5; i >= 0; i -= 1) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -161,6 +332,10 @@ export const getAdminDashboard = async () => {
 
   const bucketMap = new Map(buckets.map((b) => [b.key, b]));
   for (const pay of verifiedPayments) {
+    const isTenantDirect =
+      pay.paymentType === "course_enrollment" && pay.gatewayOwner === "tenant";
+    if (isTenantDirect) continue;
+
     const dt = new Date(pay.paidAt || pay.createdAt);
     const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
     const bucket = bucketMap.get(key);
@@ -170,15 +345,69 @@ export const getAdminDashboard = async () => {
     }
   }
 
+  const coursesMap = new Map(
+    courseCountByInstructor.map((item) => [item._id, item.count])
+  );
+  const studentsMap = new Map(
+    studentCountByInstructor.map((item) => [item._id, item.count])
+  );
+
+  const businesses = academyOwners.map((owner) => {
+    const id = owner._id.toString();
+    return {
+      _id: id,
+      name: owner.name,
+      email: owner.email,
+      academyName: owner.academyName || owner.name,
+      academySlug: owner.academySlug,
+      customDomain: owner.customDomain,
+      isCustomDomainVerified: Boolean(owner.isCustomDomainVerified),
+      gatewayMode:
+        owner.paymentConfig?.mode === "custom" ? "custom" : "platform",
+      subscriptionPlan: owner.subscriptionPlan || "free",
+      subscriptionStatus: owner.subscriptionStatus || "active",
+      coursesCount: coursesMap.get(id) || 0,
+      studentsCount: studentsMap.get(id) || 0,
+      isBlocked: Boolean(owner.isBlocked),
+      createdAt: owner.createdAt,
+    };
+  });
+
   return {
     stats: {
       totalUsers,
-      totalInstructors,
+      totalInstructors: academyOwners.length,
       totalCourses,
       totalEnrollments,
       totalRevenueBDT,
       openSupportTickets,
     },
+    platformTeam: {
+      superAdmins,
+      moderators: platformModerators,
+      supportStaff: platformSupportStaff,
+      openSupportTickets,
+    },
+    ecosystem: {
+      totalBusinesses: academyOwners.length,
+      academyTeamStaff,
+      totalStudents,
+      totalCourses,
+      totalEnrollments,
+    },
+    financials: {
+      range,
+      managedGrossCollectedBDT,
+      managedTransactions,
+      managedOwnerPayableBDT,
+      managedPlatformProfitBDT,
+      eps: epsStats,
+      sslcommerz: sslStats,
+      saasSubscriptionRevenueBDT,
+      saasSubscriptionCount,
+      pendingPayoutDueAllTimeBDT,
+    },
+    businesses,
     revenueChart: buckets.map(({ month, revenue, transactions }) => ({
       month,
       revenue,

@@ -26,8 +26,10 @@ export const getInstructorDashboard = asyncHandler(
 );
 
 export const getAdminDashboard = asyncHandler(
-  async (_req: Request, res: Response) => {
-    const data = await dashboardService.getAdminDashboard();
+  async (req: Request, res: Response) => {
+    const range =
+      typeof req.query.range === "string" ? req.query.range : undefined;
+    const data = await dashboardService.getAdminDashboard(range);
     return sendResponse(res, {
       statusCode: 200,
       message: "Admin dashboard fetched successfully",
