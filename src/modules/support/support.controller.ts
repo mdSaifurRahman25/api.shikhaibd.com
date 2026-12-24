@@ -36,11 +36,25 @@ export const getAllTickets = asyncHandler(async (_req: Request, res: Response) =
 export const replyTicket = asyncHandler(async (req: Request, res: Response) => {
   const ticket = await supportService.replySupportTicket(
     String(req.params.id),
+    req.user!,
     req.body
   );
   return sendResponse(res, {
     statusCode: 200,
     message: "Support ticket updated successfully",
+    data: ticket,
+  });
+});
+
+export const addFollowUp = asyncHandler(async (req: Request, res: Response) => {
+  const ticket = await supportService.addFollowUpMessage(
+    String(req.params.id),
+    req.user!,
+    req.body
+  );
+  return sendResponse(res, {
+    statusCode: 200,
+    message: "Follow-up reply sent successfully",
     data: ticket,
   });
 });

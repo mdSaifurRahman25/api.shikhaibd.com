@@ -1,6 +1,15 @@
 import { Schema, model, type Document, type Types } from "mongoose";
 import type { SupportTicketStatus } from "../../types/common.types.js";
 
+export interface ISupportMessage {
+  senderId: Types.ObjectId;
+  senderName: string;
+  senderRole: string;
+  message: string;
+  images: string[];
+  createdAt: Date;
+}
+
 export interface ISupportTicket extends Document {
   userId: Types.ObjectId;
   targetScope: "platform" | "tenant";
@@ -8,12 +17,26 @@ export interface ISupportTicket extends Document {
   subject: string;
   category: "billing" | "technical" | "custom_domain" | "general";
   message: string;
+  images: string[];
+  messages: ISupportMessage[];
   status: SupportTicketStatus;
   adminReply?: string;
   repliedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const supportMessageSchema = new Schema<ISupportMessage>(
+  {
+    senderId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    senderName: { type: String, required: true, trim: true },
+    senderRole: { type: String, required: true, trim: true },
+    message: { type: String, required: true, trim: true },
+    images: { type: [String], default: [] },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
 
 const supportTicketSchema = new Schema<ISupportTicket>(
   {
@@ -41,6 +64,8 @@ const supportTicketSchema = new Schema<ISupportTicket>(
       default: "general",
     },
     message: { type: String, required: true, trim: true },
+    images: { type: [String], default: [] },
+    messages: { type: [supportMessageSchema], default: [] },
     status: {
       type: String,
       enum: ["Open", "In Progress", "Resolved"],

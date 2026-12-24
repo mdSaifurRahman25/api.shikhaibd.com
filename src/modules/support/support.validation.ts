@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const imageListSchema = z
+  .array(z.string().trim().url("Each attachment must be a valid image URL"))
+  .max(6, "You can attach up to 6 images per message")
+  .optional()
+  .default([]);
+
 export const createSupportTicketSchema = z.object({
   body: z.object({
     subject: z
@@ -13,8 +19,9 @@ export const createSupportTicketSchema = z.object({
     message: z
       .string()
       .trim()
-      .min(10, "Please describe your issue in at least 10 characters")
+      .min(5, "Please describe your issue in at least 5 characters")
       .max(3000),
+    images: imageListSchema,
   }),
 });
 
@@ -24,7 +31,19 @@ export const replySupportTicketSchema = z.object({
     adminReply: z
       .string()
       .trim()
-      .min(2, "Reply message cannot be empty")
+      .min(1, "Reply message cannot be empty")
       .max(3000),
+    images: imageListSchema,
+  }),
+});
+
+export const followUpSupportTicketSchema = z.object({
+  body: z.object({
+    message: z
+      .string()
+      .trim()
+      .min(1, "Message cannot be empty")
+      .max(3000),
+    images: imageListSchema,
   }),
 });

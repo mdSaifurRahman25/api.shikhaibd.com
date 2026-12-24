@@ -4,6 +4,7 @@ import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import {
   createSupportTicketSchema,
+  followUpSupportTicketSchema,
   replySupportTicketSchema,
 } from "./support.validation.js";
 
@@ -16,6 +17,12 @@ router.post(
   supportController.createTicket
 );
 router.get("/my", verifyToken, supportController.getMyTickets);
+router.post(
+  "/:id/messages",
+  verifyToken,
+  validateRequest(followUpSupportTicketSchema),
+  supportController.addFollowUp
+);
 router.get(
   "/academy",
   verifyToken,
