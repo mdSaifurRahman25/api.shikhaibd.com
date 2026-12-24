@@ -1,3 +1,4 @@
+import { listStudentAnnouncements } from "../announcements/announcement.service.js";
 import { Course } from "../courses/course.model.js";
 import { LessonComment } from "../courses/lessonComment.model.js";
 import { Enrollment } from "../enrollments/enrollment.model.js";
@@ -9,45 +10,131 @@ import { AppError } from "../../utils/AppError.js";
 import type { AuthenticatedUser } from "../../types/common.types.js";
 
 export const getStudentDashboard = async (studentId: string) => {
-  const [enrollments, payments, openTickets] = await Promise.all([
-    Enrollment.find({ studentId })
-      .populate("courseId", "title slug thumbnail category level price")
-      .populate("instructorId", "name academyName academySlug")
-      .sort({ createdAt: -1 })
-      .lean(),
-    Payment.find({ userId: studentId })
-      .populate("courseId", "title slug")
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean(),
-    SupportTicket.countDocuments({
-      userId: studentId,
-      status: { $ne: "Resolved" },
-    }),
-  ]);
+  const [rawEnrollments, payments, openTickets, announcements] =
+    await Promise.all([
+      Enrollment.find({ studentId })
+        .populate("courseId", "title slug thumbnail category level price modules")
+        .populate("instructorId", "name academyName academySlug")
+        .sort({ createdAt: -1 })
+        .lean(),
+      Payment.find({ userId: studentId })
+        .populate("courseId", "title slug")
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean(),
+      SupportTicket.countDocuments({
+        userId: studentId,
+        status: { $ne: "Resolved" },
+      }),
+      listStudentAnnouncements(studentId),
+    ]);
 
-  const activeCount = enrollments.filter((e) =>
+  const enrollments = rawEnrollments.map((enr) => {
+    const courseObj =
+      enr.courseId && typeof enr.courseId === "object"
+        ? (enr.courseId as unknown as {
+            _id: unknown;
+            title: string;
+            slug: string;
+            thumbnail?: string;
+            category?: string;
+            level?: string;
+            price?: number;
+            modules?: { lessons?: { _id?: unknown }[] }[];
+          })
+        : null;
+
+    const totalLessonsCount =
+      courseObj?.modules?.reduce(
+        (sum, m) => sum + (m.lessons?.length || 0),
+        0
+      ) || 0;
+    const completedIds = Array.isArray(enr.completedLessonIds)
+      ? enr.completedLessonIds
+      : [];
+    const completedLessonsCount =
+      enr.status === "Completed"
+        ? totalLessonsCount
+        : Math.min(completedIds.length, totalLessonsCount);
+    const progressPercent =
+      enr.status === "Completed"
+        ? 100
+        : totalLessonsCount > 0
+          ? Math.round((completedLessonsCount / totalLessonsCount) * 100)
+          : 0;
+
+    return {
+      ...enr,
+      courseId: courseObj
+        ? {
+            _id: String(courseObj._id),
+            title: courseObj.title,
+            slug: courseObj.slug,
+            thumbnail: courseObj.thumbnail,
+            category: courseObj.category,
+            level: courseObj.level,
+            price: courseObj.price,
+          }
+        : enr.courseId,
+      totalLessonsCount,
+      completedLessonsCount,
+      progressPercent,
+    };
+  });
+
+  const activeEnrollments = enrollments.filter((e) =>
     ["Paid", "Approved", "Completed"].includes(e.status)
-  ).length;
-  const completedCount = enrollments.filter(
+  );
+  const completedEnrollments = enrollments.filter(
     (e) => e.status === "Completed"
-  ).length;
+  );
   const pendingCount = enrollments.filter((e) => e.status === "Pending").length;
   const totalSpentBDT = payments
     .filter((p) => p.verified && p.status === "completed")
     .reduce((sum, p) => sum + (p.amount || 0), 0);
 
+  const averageProgressPercent =
+    activeEnrollments.length > 0
+      ? Math.round(
+          activeEnrollments.reduce((sum, e) => sum + e.progressPercent, 0) /
+            activeEnrollments.length
+        )
+      : 0;
+
+  const certificates = completedEnrollments.map((enr) => {
+    const courseObj =
+      enr.courseId && typeof enr.courseId === "object"
+        ? (enr.courseId as { title?: string; slug?: string })
+        : {};
+    const instObj =
+      enr.instructorId && typeof enr.instructorId === "object"
+        ? (enr.instructorId as { name?: string; academyName?: string })
+        : {};
+    return {
+      enrollmentId: enr._id.toString(),
+      certificateCode: `CERT-${enr._id.toString().slice(-8).toUpperCase()}`,
+      courseTitle: courseObj.title || "Course",
+      courseSlug: courseObj.slug || "",
+      academyName: instObj.academyName || instObj.name || "Academy",
+      issuedAt: enr.completedAt || enr.updatedAt || enr.createdAt,
+    };
+  });
+
   return {
     stats: {
       totalEnrolled: enrollments.length,
-      activeCourses: activeCount,
-      completedCount,
+      activeCourses: activeEnrollments.length,
+      completedCount: completedEnrollments.length,
       pendingEnrollments: pendingCount,
       totalSpentBDT,
       openTickets,
+      averageProgressPercent,
+      certificatesCount: certificates.length,
     },
     enrollments,
     payments,
+    certificates,
+    announcements,
   };
 };
 
@@ -782,7 +869,7 @@ export const getAcademyStudentAnalytics = async (
   const academyOwnerId = actor.tenantInstructorId || actor.id;
 
   const student = await User.findById(studentId)
-    .select("name email phone avatar authProvider isBlocked tenantInstructorId tenantScope createdAt")
+    .select("name email phone avatar academicProfile authProvider isBlocked tenantInstructorId tenantScope createdAt")
     .lean();
 
   if (!student) {
@@ -856,6 +943,7 @@ export const getAcademyStudentAnalytics = async (
       email: student.email,
       phone: student.phone,
       avatar: student.avatar,
+      academicProfile: student.academicProfile,
       authProvider: student.authProvider,
       isBlocked: Boolean(student.isBlocked),
       createdAt: student.createdAt,

@@ -12,6 +12,7 @@ import {
 import {
   handleCancelMyEnrollment,
   handleCreateEnrollment,
+  handleDownloadCertificatePdf,
   handleGetAllEnrollments,
   handleGetInstructorEnrollments,
   handleGetMyEnrollments,
@@ -28,6 +29,7 @@ router.post(
   handleCreateEnrollment
 );
 router.get("/my", verifyToken, handleGetMyEnrollments);
+router.get("/:id/certificate", verifyToken, handleDownloadCertificatePdf);
 router.patch("/:id/cancel", verifyToken, handleCancelMyEnrollment);
 
 // Instructor / Moderator / Admin routes

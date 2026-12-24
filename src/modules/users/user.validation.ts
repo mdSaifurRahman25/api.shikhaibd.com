@@ -95,6 +95,44 @@ export const updateMyProfileSchema = z.object({
     name: z.string().trim().min(2, "Name must be at least 2 characters").max(80).optional(),
     phone: z.string().trim().min(8, "Please enter a valid phone number").max(20).optional().or(z.literal("")),
     avatar: z.string().trim().url("Avatar must be a valid URL").optional().or(z.literal("")),
+    academicProfile: z
+      .object({
+        institutionName: z.string().trim().max(160).optional().or(z.literal("")),
+        educationLevel: z
+          .enum([
+            "",
+            "school",
+            "ssc",
+            "hsc",
+            "undergraduate",
+            "postgraduate",
+            "professional",
+          ])
+          .optional(),
+        guardianPhone: z.string().trim().max(24).optional().or(z.literal("")),
+        educationHistory: z
+          .array(
+            z.object({
+              level: z.enum(["SSC", "HSC", "Graduation", "Post-Graduation"]),
+              institution: z.string().trim().max(160).optional().or(z.literal("")),
+              groupOrSubject: z.string().trim().max(120).optional().or(z.literal("")),
+              passingYear: z.string().trim().max(12).optional().or(z.literal("")),
+            })
+          )
+          .max(6)
+          .optional(),
+      })
+      .optional(),
+  }),
+});
+
+export const changeMyPasswordSchema = z.object({
+  body: z.object({
+    currentPassword: z.string().min(1, "Current password is required"),
+    newPassword: z
+      .string()
+      .min(8, "New password must be at least 8 characters")
+      .max(100),
   }),
 });
 

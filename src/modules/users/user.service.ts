@@ -106,7 +106,29 @@ export const checkAcademySlugAvailability = async (
 
 export const updateMyProfile = async (
   userId: string,
-  payload: { name?: string; phone?: string; avatar?: string }
+  payload: {
+    name?: string;
+    phone?: string;
+    avatar?: string;
+    academicProfile?: {
+      institutionName?: string;
+      educationLevel?:
+        | ""
+        | "school"
+        | "ssc"
+        | "hsc"
+        | "undergraduate"
+        | "postgraduate"
+        | "professional";
+      guardianPhone?: string;
+      educationHistory?: {
+        level: "SSC" | "HSC" | "Graduation" | "Post-Graduation";
+        institution?: string;
+        groupOrSubject?: string;
+        passingYear?: string;
+      }[];
+    };
+  }
 ) => {
   const user = await User.findById(userId);
   if (!user) {
@@ -116,13 +138,53 @@ export const updateMyProfile = async (
   if (payload.name !== undefined) user.name = payload.name.trim();
   if (payload.phone !== undefined) user.phone = payload.phone.trim() || undefined;
   if (payload.avatar !== undefined) user.avatar = payload.avatar.trim() || undefined;
+  if (payload.academicProfile !== undefined) {
+    user.academicProfile = {
+      institutionName: payload.academicProfile.institutionName?.trim() || undefined,
+      educationLevel: payload.academicProfile.educationLevel ?? "",
+      guardianPhone: payload.academicProfile.guardianPhone?.trim() || undefined,
+      educationHistory: (payload.academicProfile.educationHistory ?? []).map(
+        (item) => ({
+          level: item.level,
+          institution: item.institution?.trim() || undefined,
+          groupOrSubject: item.groupOrSubject?.trim() || undefined,
+          passingYear: item.passingYear?.trim() || undefined,
+        })
+      ),
+    };
+  }
 
   await user.save();
   return User.findById(user._id)
     .select(
-      "name email phone avatar role academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus"
+      "name email phone avatar academicProfile role academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus"
     )
     .lean();
+};
+
+export const changeMyPassword = async (
+  userId: string,
+  payload: { currentPassword: string; newPassword: string }
+) => {
+  const user = await User.findById(userId).select("+passwordHash");
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+  if (!user.passwordHash) {
+    throw new AppError(
+      "Your account uses Google Sign-In. Please set a password via Forgot Password first.",
+      400
+    );
+  }
+
+  const isMatch = await bcrypt.compare(payload.currentPassword, user.passwordHash);
+  if (!isMatch) {
+    throw new AppError("Current password is incorrect.", 400);
+  }
+
+  user.passwordHash = await bcrypt.hash(payload.newPassword, 10);
+  await user.save();
+  return { updated: true };
 };
 
 export const updateMyAcademy = async (

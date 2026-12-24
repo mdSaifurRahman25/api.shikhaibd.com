@@ -33,6 +33,7 @@ export const serializeUser = (user: IUser) => ({
   role: user.role,
   isBlocked: user.isBlocked,
   avatar: user.avatar,
+  academicProfile: user.academicProfile,
   academyName: user.academyName,
   academySlug: user.academySlug,
   customDomain: user.customDomain,

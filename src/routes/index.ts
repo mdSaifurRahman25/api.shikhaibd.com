@@ -1,4 +1,5 @@
 import { Router } from "express";
+import announcementRoutes from "../modules/announcements/announcement.routes.js";
 import authRoutes from "../modules/auth/auth.routes.js";
 import courseRoutes from "../modules/courses/course.routes.js";
 import dashboardRoutes from "../modules/dashboard/dashboard.routes.js";
@@ -12,6 +13,7 @@ import userRoutes from "../modules/users/user.routes.js";
 
 const router = Router();
 
+router.use("/announcements", announcementRoutes);
 router.use("/auth", authRoutes);
 router.use("/courses", courseRoutes);
 router.use("/dashboard", dashboardRoutes);

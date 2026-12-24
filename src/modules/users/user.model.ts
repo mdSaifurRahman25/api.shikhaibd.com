@@ -47,6 +47,27 @@ export interface IPaymentGatewayConfig {
   };
 }
 
+export interface IEducationHistoryItem {
+  level: "SSC" | "HSC" | "Graduation" | "Post-Graduation";
+  institution?: string;
+  groupOrSubject?: string;
+  passingYear?: string;
+}
+
+export interface IAcademicProfile {
+  institutionName?: string;
+  educationLevel?:
+    | "school"
+    | "ssc"
+    | "hsc"
+    | "undergraduate"
+    | "postgraduate"
+    | "professional"
+    | "";
+  guardianPhone?: string;
+  educationHistory?: IEducationHistoryItem[];
+}
+
 export interface IUser extends Document {
   name: string;
   email: string;
@@ -65,6 +86,7 @@ export interface IUser extends Document {
   tenantInstructorId?: Types.ObjectId;
   isBlocked: boolean;
   avatar?: string;
+  academicProfile?: IAcademicProfile;
   academyName?: string;
   academySlug?: string;
   customDomain?: string;
@@ -78,6 +100,45 @@ export interface IUser extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const educationHistoryItemSchema = new Schema<IEducationHistoryItem>(
+  {
+    level: {
+      type: String,
+      enum: ["SSC", "HSC", "Graduation", "Post-Graduation"],
+      required: true,
+    },
+    institution: { type: String, trim: true },
+    groupOrSubject: { type: String, trim: true },
+    passingYear: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
+const academicProfileSchema = new Schema<IAcademicProfile>(
+  {
+    institutionName: { type: String, trim: true },
+    educationLevel: {
+      type: String,
+      enum: [
+        "",
+        "school",
+        "ssc",
+        "hsc",
+        "undergraduate",
+        "postgraduate",
+        "professional",
+      ],
+      default: "",
+    },
+    guardianPhone: { type: String, trim: true },
+    educationHistory: {
+      type: [educationHistoryItemSchema],
+      default: [],
+    },
+  },
+  { _id: false }
+);
 
 const academyBrandSchema = new Schema<IAcademyBrand>(
   {
@@ -184,6 +245,7 @@ const userSchema = new Schema<IUser>(
     },
     isBlocked: { type: Boolean, default: false },
     avatar: { type: String, trim: true },
+    academicProfile: { type: academicProfileSchema, default: () => ({}) },
 
     // Multi-tenant Instructor Academy fields
     academyName: { type: String, trim: true },

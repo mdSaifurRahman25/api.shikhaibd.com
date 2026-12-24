@@ -31,6 +31,17 @@ export const handleUpdateMyProfile = asyncHandler(
   }
 );
 
+export const handleChangeMyPassword = asyncHandler(
+  async (req: Request, res: Response) => {
+    await userService.changeMyPassword(req.user!.id, req.body);
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Password updated successfully",
+      data: { updated: true },
+    });
+  }
+);
+
 export const handleUpdateMyAcademy = asyncHandler(
   async (req: Request, res: Response) => {
     const academy = await userService.updateMyAcademy(req.user!.id, req.body);

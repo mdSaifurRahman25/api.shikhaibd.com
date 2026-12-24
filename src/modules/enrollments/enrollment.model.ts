@@ -10,6 +10,7 @@ export interface IEnrollment extends Document {
   currency: "BDT";
   status: EnrollmentStatus;
   paymentTransactionId?: string;
+  completedLessonIds?: string[];
   approvedAt?: Date;
   completedAt?: Date;
   createdAt: Date;
@@ -46,6 +47,7 @@ const enrollmentSchema = new Schema<IEnrollment>(
       index: true,
     },
     paymentTransactionId: { type: String, trim: true },
+    completedLessonIds: { type: [String], default: [] },
     approvedAt: { type: Date },
     completedAt: { type: Date },
   },

@@ -3,6 +3,7 @@ import * as userController from "./user.controller.js";
 import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import {
+  changeMyPasswordSchema,
   createPlatformStaffSchema,
   createTeamMemberSchema,
   toggleUserBlockSchema,
@@ -25,6 +26,13 @@ router.patch(
   verifyToken,
   validateRequest(updateMyProfileSchema),
   userController.handleUpdateMyProfile
+);
+
+router.patch(
+  "/me/password",
+  verifyToken,
+  validateRequest(changeMyPasswordSchema),
+  userController.handleChangeMyPassword
 );
 
 router.patch(
