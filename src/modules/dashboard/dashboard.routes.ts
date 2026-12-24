@@ -17,5 +17,11 @@ router.get(
   verifyRole("admin"),
   dashboardController.getAdminDashboard
 );
+router.get(
+  "/admin/businesses/:businessId",
+  verifyToken,
+  verifyRole("admin"),
+  dashboardController.getAdminBusinessAnalytics
+);
 
 export default router;

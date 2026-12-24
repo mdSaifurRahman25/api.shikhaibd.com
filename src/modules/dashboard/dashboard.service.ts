@@ -4,6 +4,7 @@ import { Payment } from "../payments/payment.model.js";
 import { Payout } from "../payouts/payout.model.js";
 import { SupportTicket } from "../support/support.model.js";
 import { User } from "../users/user.model.js";
+import { AppError } from "../../utils/AppError.js";
 import type { AuthenticatedUser } from "../../types/common.types.js";
 
 export const getStudentDashboard = async (studentId: string) => {
@@ -418,5 +419,290 @@ export const getAdminDashboard = async (rawRange?: string) => {
     })),
     recentEnrollments,
     recentPayments,
+  };
+};
+
+/**
+ * 360-degree individual business / multi-tenant academy analytics for Super Admin.
+ */
+export const getAdminBusinessAnalytics = async (
+  businessId: string,
+  rawRange?: string
+) => {
+  const owner = await User.findById(businessId)
+    .select(
+      "name email phone avatar role academyName academySlug customDomain isCustomDomainVerified academyBrand customSmtp.enabled paymentConfig.mode paymentConfig.payoutMethod subscriptionPlan subscriptionStatus subscriptionExpiresAt isBlocked createdAt"
+    )
+    .lean();
+
+  if (!owner) {
+    throw new AppError("Business / Academy not found", 404);
+  }
+
+  const range: AdminDateRange =
+    rawRange && VALID_RANGES.has(rawRange as AdminDateRange)
+      ? (rawRange as AdminDateRange)
+      : "all";
+  const { start, end } = getDhakaDateBounds(range);
+  const inRange = (dt: Date): boolean => {
+    if (start && dt < start) return false;
+    if (end && dt >= end) return false;
+    return true;
+  };
+
+  const tenantScopeKey = `tenant:${owner._id.toString()}`;
+
+  const [
+    teachersCount,
+    moderatorsCount,
+    supportStaffCount,
+    registeredStudentsCount,
+    courses,
+    enrollments,
+    coursePayments,
+    subscriptionPayments,
+    payouts,
+    openPlatformTickets,
+    openStudentTickets,
+  ] = await Promise.all([
+    User.countDocuments({ tenantScope: tenantScopeKey, role: "instructor" }),
+    User.countDocuments({ tenantScope: tenantScopeKey, role: "moderator" }),
+    User.countDocuments({ tenantScope: tenantScopeKey, role: "support" }),
+    User.countDocuments({ tenantScope: tenantScopeKey, role: "student" }),
+    Course.find({ instructorId: owner._id })
+      .select("title slug category price isPublished enrolledCount seatLimit createdAt")
+      .sort({ enrolledCount: -1 })
+      .lean(),
+    Enrollment.find({ instructorId: owner._id })
+      .select("studentId courseId amount status createdAt")
+      .lean(),
+    Payment.find({
+      instructorId: owner._id,
+      paymentType: "course_enrollment",
+    })
+      .select(
+        "courseId amount baseAmount netPayableBDT platformFeeBDT gatewayOwner provider status verified paidAt createdAt"
+      )
+      .lean(),
+    Payment.find({
+      userId: owner._id,
+      paymentType: "saas_subscription",
+      verified: true,
+      status: "completed",
+    })
+      .select("amount provider subscriptionPlan paidAt createdAt")
+      .lean(),
+    Payout.find({ instructorId: owner._id }).select("amountBDT paidAt").lean(),
+    SupportTicket.countDocuments({
+      userId: owner._id,
+      targetScope: { $ne: "tenant" },
+      status: { $ne: "Resolved" },
+    }),
+    SupportTicket.countDocuments({
+      tenantInstructorId: owner._id,
+      targetScope: "tenant",
+      status: { $ne: "Resolved" },
+    }),
+  ]);
+
+  // Unique enrolled students (in case a student enrolled via legacy flow)
+  const uniqueStudentIds = new Set(
+    enrollments.map((e) => e.studentId?.toString()).filter(Boolean)
+  );
+  const totalStudents = Math.max(registeredStudentsCount, uniqueStudentIds.size);
+
+  const publishedCourses = courses.filter((c) => c.isPublished).length;
+  const draftCourses = courses.length - publishedCourses;
+  const completedEnrollments = enrollments.filter(
+    (e) => e.status === "Completed"
+  ).length;
+  const paidEnrollments = enrollments.filter((e) =>
+    ["Paid", "Approved", "Completed"].includes(e.status)
+  ).length;
+
+  let businessGrossSalesBDT = 0;
+  let businessNetEarningsBDT = 0;
+  let managedGrossBDT = 0;
+  let ownGatewayGrossBDT = 0;
+  let epsSalesBDT = 0;
+  let epsProfitBDT = 0;
+  let sslSalesBDT = 0;
+  let sslProfitBDT = 0;
+  let platformGatewayProfitBDT = 0;
+  let verifiedSalesCount = 0;
+  let pendingOrFailedCheckouts = 0;
+  let allTimeManagedPayableBDT = 0;
+
+  const courseRevenueMap = new Map<
+    string,
+    { revenueBDT: number; salesCount: number }
+  >();
+
+  for (const p of coursePayments) {
+    const isVerified = Boolean(p.verified && p.status === "completed");
+    const ownerPayable = p.netPayableBDT || p.baseAmount || p.amount || 0;
+    const isManaged = p.gatewayOwner !== "tenant";
+
+    if (isVerified && isManaged) {
+      allTimeManagedPayableBDT += ownerPayable;
+    }
+
+    const dt = new Date(p.paidAt || p.createdAt);
+    if (!inRange(dt)) continue;
+
+    if (!isVerified) {
+      pendingOrFailedCheckouts += 1;
+      continue;
+    }
+
+    verifiedSalesCount += 1;
+    businessGrossSalesBDT += p.amount || 0;
+    businessNetEarningsBDT += ownerPayable;
+
+    const profit = isManaged ? p.platformFeeBDT || 0 : 0;
+    if (isManaged) {
+      managedGrossBDT += p.amount || 0;
+      platformGatewayProfitBDT += profit;
+    } else {
+      ownGatewayGrossBDT += p.amount || 0;
+    }
+
+    if (p.provider === "eps") {
+      epsSalesBDT += p.amount || 0;
+      epsProfitBDT += profit;
+    } else if (p.provider === "sslcommerz") {
+      sslSalesBDT += p.amount || 0;
+      sslProfitBDT += profit;
+    }
+
+    if (p.courseId) {
+      const cId = p.courseId.toString();
+      const prev = courseRevenueMap.get(cId) || { revenueBDT: 0, salesCount: 0 };
+      prev.revenueBDT += ownerPayable;
+      prev.salesCount += 1;
+      courseRevenueMap.set(cId, prev);
+    }
+  }
+
+  let platformSubscriptionIncomeBDT = 0;
+  let subscriptionPaymentsCount = 0;
+  for (const sub of subscriptionPayments) {
+    const dt = new Date(sub.paidAt || sub.createdAt);
+    if (!inRange(dt)) continue;
+    platformSubscriptionIncomeBDT += sub.amount || 0;
+    subscriptionPaymentsCount += 1;
+  }
+
+  const totalDisbursedBDT = payouts.reduce(
+    (sum, r) => sum + (r.amountBDT || 0),
+    0
+  );
+  const pendingPayoutDueBDT = Math.max(
+    0,
+    allTimeManagedPayableBDT - totalDisbursedBDT
+  );
+
+  const totalAttempts = verifiedSalesCount + pendingOrFailedCheckouts;
+  const checkoutConversionRate =
+    totalAttempts > 0
+      ? Math.round((verifiedSalesCount / totalAttempts) * 100)
+      : 0;
+  const averageOrderValueBDT =
+    verifiedSalesCount > 0
+      ? Math.round(businessGrossSalesBDT / verifiedSalesCount)
+      : 0;
+  const courseCompletionRate =
+    paidEnrollments > 0
+      ? Math.round((completedEnrollments / paidEnrollments) * 100)
+      : 0;
+
+  const topCourses = courses
+    .map((c) => {
+      const rev = courseRevenueMap.get(c._id.toString()) || {
+        revenueBDT: 0,
+        salesCount: 0,
+      };
+      return {
+        _id: c._id.toString(),
+        title: c.title,
+        slug: c.slug,
+        category: c.category,
+        price: c.price,
+        isPublished: c.isPublished,
+        enrolledCount: c.enrolledCount || 0,
+        salesCount: rev.salesCount,
+        revenueBDT: rev.revenueBDT,
+      };
+    })
+    .sort((a, b) => b.revenueBDT - a.revenueBDT || b.enrolledCount - a.enrolledCount)
+    .slice(0, 6);
+
+  const livePortalUrl =
+    owner.customDomain && owner.isCustomDomainVerified
+      ? `https://${owner.customDomain}`
+      : owner.academySlug
+        ? `https://${owner.academySlug}.shikhaibd.com`
+        : null;
+
+  return {
+    range,
+    profile: {
+      _id: owner._id.toString(),
+      name: owner.name,
+      email: owner.email,
+      phone: owner.phone,
+      academyName: owner.academyName || owner.name,
+      academySlug: owner.academySlug,
+      customDomain: owner.customDomain,
+      isCustomDomainVerified: Boolean(owner.isCustomDomainVerified),
+      livePortalUrl,
+      logoUrl: owner.academyBrand?.logoUrl,
+      gatewayMode:
+        owner.paymentConfig?.mode === "custom" ? "custom" : "platform",
+      payoutMethod: owner.paymentConfig?.payoutMethod,
+      customSmtpEnabled: Boolean(owner.customSmtp?.enabled),
+      subscriptionPlan: owner.subscriptionPlan || "free",
+      subscriptionStatus: owner.subscriptionStatus || "active",
+      subscriptionExpiresAt: owner.subscriptionExpiresAt,
+      isBlocked: Boolean(owner.isBlocked),
+      createdAt: owner.createdAt,
+    },
+    teamAndAudience: {
+      teachersCount,
+      moderatorsCount,
+      supportStaffCount,
+      totalStudents,
+      publishedCourses,
+      draftCourses,
+      totalEnrollments: enrollments.length,
+    },
+    financials: {
+      businessGrossSalesBDT,
+      businessNetEarningsBDT,
+      managedGrossBDT,
+      ownGatewayGrossBDT,
+      epsSalesBDT,
+      epsProfitBDT,
+      sslSalesBDT,
+      sslProfitBDT,
+      platformGatewayProfitBDT,
+      platformSubscriptionIncomeBDT,
+      subscriptionPaymentsCount,
+      totalPlatformIncomeFromBusinessBDT:
+        platformGatewayProfitBDT + platformSubscriptionIncomeBDT,
+      allTimeManagedPayableBDT,
+      totalDisbursedBDT,
+      pendingPayoutDueBDT,
+    },
+    health: {
+      verifiedSalesCount,
+      pendingOrFailedCheckouts,
+      checkoutConversionRate,
+      averageOrderValueBDT,
+      courseCompletionRate,
+      openPlatformTickets,
+      openStudentTickets,
+    },
+    topCourses,
   };
 };

@@ -37,3 +37,20 @@ export const getAdminDashboard = asyncHandler(
     });
   }
 );
+
+export const getAdminBusinessAnalytics = asyncHandler(
+  async (req: Request, res: Response) => {
+    const businessId = String(req.params.businessId || "").trim();
+    const range =
+      typeof req.query.range === "string" ? req.query.range : undefined;
+    const data = await dashboardService.getAdminBusinessAnalytics(
+      businessId,
+      range
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Business analytics fetched successfully",
+      data,
+    });
+  }
+);
