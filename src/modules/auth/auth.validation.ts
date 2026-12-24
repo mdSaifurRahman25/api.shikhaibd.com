@@ -35,6 +35,8 @@ export const registerSchema = z.object({
       .min(3)
       .max(40)
       .optional(),
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 
@@ -55,6 +57,8 @@ export const loginSchema = z.object({
   body: z.object({
     email: z.string().trim().email("Please enter a valid email address"),
     password: z.string().min(1, "Password is required"),
+    tenantSlug: z.string().trim().toLowerCase().max(60).optional(),
+    tenantHost: z.string().trim().toLowerCase().max(120).optional(),
   }),
 });
 

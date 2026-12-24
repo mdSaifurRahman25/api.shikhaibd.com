@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { User } from "./user.model.js";
 import { Course } from "../courses/course.model.js";
 import { AppError } from "../../utils/AppError.js";
@@ -156,4 +157,109 @@ export const verifyUserCustomDomain = async (targetUserId: string) => {
     customDomain: user.customDomain,
     isCustomDomainVerified: user.isCustomDomainVerified,
   };
+};
+
+// Academy Owner Team Management (Teachers, Moderators, Support Staff)
+export const listMyTeamMembers = async (ownerId: string) => {
+  return User.find({
+    tenantInstructorId: ownerId,
+    role: { $in: ["instructor", "moderator", "support"] },
+  })
+    .select("name email phone role isBlocked createdAt")
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
+export interface CreateTeamMemberPayload {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  role: "instructor" | "moderator" | "support";
+}
+
+export const createMyTeamMember = async (
+  ownerId: string,
+  payload: CreateTeamMemberPayload
+) => {
+  const owner = await User.findById(ownerId);
+  if (!owner) {
+    throw new AppError("Academy owner not found", 404);
+  }
+  if (owner.tenantInstructorId) {
+    throw new AppError(
+      "Only the academy owner can add team members",
+      403
+    );
+  }
+
+  const normalizedEmail = payload.email.toLowerCase().trim();
+  const existing = await User.findOne({ email: normalizedEmail }).lean();
+  if (existing) {
+    throw new AppError(
+      "A user with this email already exists. Please use a different email.",
+      409
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(payload.password, 10);
+  const member = await User.create({
+    name: payload.name.trim(),
+    email: normalizedEmail,
+    phone: payload.phone?.trim(),
+    passwordHash,
+    authProvider: "email",
+    isEmailVerified: true,
+    role: payload.role,
+    tenantInstructorId: owner._id,
+  });
+
+  return {
+    _id: member._id,
+    name: member.name,
+    email: member.email,
+    phone: member.phone,
+    role: member.role,
+    isBlocked: member.isBlocked,
+    createdAt: member.createdAt,
+  };
+};
+
+export const updateMyTeamMember = async (
+  ownerId: string,
+  memberId: string,
+  payload: { role?: "instructor" | "moderator" | "support"; isBlocked?: boolean }
+) => {
+  const member = await User.findOne({
+    _id: memberId,
+    tenantInstructorId: ownerId,
+  });
+  if (!member) {
+    throw new AppError("Team member not found in your academy", 404);
+  }
+
+  if (payload.role !== undefined) member.role = payload.role;
+  if (payload.isBlocked !== undefined) member.isBlocked = payload.isBlocked;
+  await member.save();
+
+  return {
+    _id: member._id,
+    name: member.name,
+    email: member.email,
+    phone: member.phone,
+    role: member.role,
+    isBlocked: member.isBlocked,
+    createdAt: member.createdAt,
+  };
+};
+
+export const deleteMyTeamMember = async (ownerId: string, memberId: string) => {
+  const deleted = await User.findOneAndDelete({
+    _id: memberId,
+    tenantInstructorId: ownerId,
+  }).lean();
+  if (!deleted) {
+    throw new AppError("Team member not found in your academy", 404);
+  }
+  return { deletedId: memberId };
 };

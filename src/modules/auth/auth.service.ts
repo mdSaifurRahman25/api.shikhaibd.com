@@ -58,7 +58,31 @@ interface RegisterInput {
   role?: "student" | "instructor";
   academyName?: string;
   academySlug?: string;
+  tenantSlug?: string;
+  tenantHost?: string;
 }
+
+const resolveTenantOwner = async (
+  tenantSlug?: string,
+  tenantHost?: string
+): Promise<IUser | null> => {
+  if (tenantSlug) {
+    return User.findOne({
+      academySlug: tenantSlug.toLowerCase().trim(),
+      role: { $in: ["instructor", "admin"] },
+      isBlocked: false,
+    });
+  }
+  if (tenantHost) {
+    const cleanHost = tenantHost.toLowerCase().trim().split(":")[0];
+    return User.findOne({
+      customDomain: cleanHost,
+      isCustomDomainVerified: true,
+      isBlocked: false,
+    });
+  }
+  return null;
+};
 
 export const registerUser = async (input: RegisterInput) => {
   const normalizedEmail = input.email.toLowerCase().trim();
@@ -83,7 +107,23 @@ export const registerUser = async (input: RegisterInput) => {
     );
   }
 
-  const role = input.role === "student" ? "student" : "instructor";
+  const isTenantContext = Boolean(input.tenantSlug || input.tenantHost);
+  let tenantOwner: IUser | null = null;
+  if (isTenantContext) {
+    tenantOwner = await resolveTenantOwner(input.tenantSlug, input.tenantHost);
+    if (!tenantOwner) {
+      throw new AppError("Academy portal not found", 404);
+    }
+  }
+
+  // On a multi-tenant academy domain, public sign-up ALWAYS creates a tenant-scoped Student.
+  // On app.shikhaibd.com, sign-up creates an Academy Owner (instructor).
+  const role = isTenantContext
+    ? "student"
+    : input.role === "student"
+      ? "student"
+      : "instructor";
+
   let academySlug: string | undefined;
   let academyName: string | undefined;
 
@@ -109,6 +149,7 @@ export const registerUser = async (input: RegisterInput) => {
     passwordHash,
     authProvider: "email",
     role,
+    tenantInstructorId: tenantOwner ? tenantOwner._id : undefined,
     academyName,
     academySlug,
   });
@@ -189,7 +230,11 @@ export const resendEmailVerificationOtp = async (email: string) => {
   };
 };
 
-export const loginUser = async (email: string, password: string) => {
+export const loginUser = async (
+  email: string,
+  password: string,
+  tenantContext?: { tenantSlug?: string; tenantHost?: string }
+) => {
   const normalizedEmail = email.toLowerCase().trim();
   const user = await User.findOne({ email: normalizedEmail }).select(
     "+passwordHash"
@@ -230,6 +275,43 @@ export const loginUser = async (email: string, password: string) => {
   const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
   if (!isPasswordValid) {
     throw new AppError("Invalid email or password", 401);
+  }
+
+  // Enforce strict Multi-Tenant Isolation
+  const isTenantLogin = Boolean(
+    tenantContext?.tenantSlug || tenantContext?.tenantHost
+  );
+  if (isTenantLogin) {
+    const tenantOwner = await resolveTenantOwner(
+      tenantContext?.tenantSlug,
+      tenantContext?.tenantHost
+    );
+    if (!tenantOwner) {
+      throw new AppError("Academy portal not found", 404);
+    }
+
+    const belongsToThisAcademy =
+      user._id.equals(tenantOwner._id) ||
+      Boolean(
+        user.tenantInstructorId &&
+          user.tenantInstructorId.equals(tenantOwner._id)
+      ) ||
+      (user.role === "student" && !user.tenantInstructorId);
+
+    if (!belongsToThisAcademy) {
+      throw new AppError(
+        "This account does not belong to this academy portal. Please sign in on your own academy URL.",
+        403
+      );
+    }
+  } else {
+    // Central app.shikhaibd.com login: block tenant-scoped staff/teachers from entering central SaaS workspace
+    if (user.tenantInstructorId && user.role !== "admin") {
+      throw new AppError(
+        "Team members and academy students must sign in directly through their academy portal URL.",
+        403
+      );
+    }
   }
 
   const token = signAuthToken(buildJwtPayload(user));

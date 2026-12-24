@@ -55,8 +55,11 @@ export const resendVerification = asyncHandler(
 );
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
-  const { email, password } = req.body;
-  const { user, token } = await loginUser(email, password);
+  const { email, password, tenantSlug, tenantHost } = req.body;
+  const { user, token } = await loginUser(email, password, {
+    tenantSlug,
+    tenantHost,
+  });
   setAuthCookie(res, token);
 
   sendResponse(res, {

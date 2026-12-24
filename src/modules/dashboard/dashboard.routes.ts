@@ -8,7 +8,7 @@ router.get("/student", verifyToken, dashboardController.getStudentDashboard);
 router.get(
   "/instructor",
   verifyToken,
-  verifyRole("instructor", "moderator", "admin"),
+  verifyRole("instructor", "moderator", "support", "admin"),
   dashboardController.getInstructorDashboard
 );
 router.get(

@@ -3,8 +3,10 @@ import * as userController from "./user.controller.js";
 import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import {
+  createTeamMemberSchema,
   toggleUserBlockSchema,
   updateMyAcademySchema,
+  updateTeamMemberSchema,
   updateUserRoleSchema,
 } from "./user.validation.js";
 
@@ -16,6 +18,34 @@ router.patch(
   verifyRole("instructor", "admin"),
   validateRequest(updateMyAcademySchema),
   userController.handleUpdateMyAcademy
+);
+
+// Academy Owner Team Management Routes
+router.get(
+  "/me/team",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  userController.handleListMyTeam
+);
+router.post(
+  "/me/team",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  validateRequest(createTeamMemberSchema),
+  userController.handleCreateMyTeamMember
+);
+router.patch(
+  "/me/team/:memberId",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  validateRequest(updateTeamMemberSchema),
+  userController.handleUpdateMyTeamMember
+);
+router.delete(
+  "/me/team/:memberId",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  userController.handleDeleteMyTeamMember
 );
 
 // Admin User Management Routes

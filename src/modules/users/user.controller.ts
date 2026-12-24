@@ -67,3 +67,54 @@ export const handleVerifyCustomDomain = asyncHandler(
     });
   }
 );
+
+export const handleListMyTeam = asyncHandler(
+  async (req: Request, res: Response) => {
+    const team = await userService.listMyTeamMembers(req.user!.id);
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Academy team members fetched successfully",
+      data: team,
+    });
+  }
+);
+
+export const handleCreateMyTeamMember = asyncHandler(
+  async (req: Request, res: Response) => {
+    const member = await userService.createMyTeamMember(req.user!.id, req.body);
+    return sendResponse(res, {
+      statusCode: 201,
+      message: "Team member added successfully",
+      data: member,
+    });
+  }
+);
+
+export const handleUpdateMyTeamMember = asyncHandler(
+  async (req: Request, res: Response) => {
+    const member = await userService.updateMyTeamMember(
+      req.user!.id,
+      String(req.params.memberId),
+      req.body
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Team member updated successfully",
+      data: member,
+    });
+  }
+);
+
+export const handleDeleteMyTeamMember = asyncHandler(
+  async (req: Request, res: Response) => {
+    const result = await userService.deleteMyTeamMember(
+      req.user!.id,
+      String(req.params.memberId)
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Team member removed successfully",
+      data: result,
+    });
+  }
+);

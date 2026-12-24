@@ -49,10 +49,8 @@ export const getStudentDashboard = async (studentId: string) => {
 };
 
 export const getInstructorDashboard = async (actor: AuthenticatedUser) => {
-  const instructorId =
-    actor.role === "moderator" && actor.tenantInstructorId
-      ? actor.tenantInstructorId
-      : actor.id;
+  // Team members (invited teacher, moderator, support) operate on their academy owner's tenantInstructorId
+  const instructorId = actor.tenantInstructorId || actor.id;
 
   const [academy, courses, enrollments] = await Promise.all([
     User.findById(instructorId)
