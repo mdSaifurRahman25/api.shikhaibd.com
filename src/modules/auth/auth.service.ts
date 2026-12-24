@@ -155,12 +155,8 @@ export const registerUser = async (input: RegisterInput) => {
   }
 
   // On a multi-tenant academy domain, public sign-up ALWAYS creates a tenant-scoped Student.
-  // On app.shikhaibd.com, sign-up creates an Academy Owner (instructor).
-  const role = isTenant
-    ? "student"
-    : input.role === "student"
-      ? "student"
-      : "instructor";
+  // On app.shikhaibd.com, public sign-up ALWAYS creates an Academy Owner (instructor).
+  const role: "student" | "instructor" = isTenant ? "student" : "instructor";
 
   let academySlug: string | undefined;
   let academyName: string | undefined;

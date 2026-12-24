@@ -62,7 +62,7 @@ const resolveGoogleTenantScope = async (
   }
 
   return {
-    tenantScope: `tenant:${owner._id.toString()}`,
+    tenantScope: owner._id.toString(),
     tenantInstructorId: owner._id.toString(),
   };
 };
