@@ -311,9 +311,7 @@ const resolvePaymentInvoiceContext = async (
     const ownerId = payment.instructorId || course?.instructorId;
     if (ownerId) {
       const owner = await User.findById(ownerId)
-        .select(
-          "name email academyName academySlug customDomain isCustomDomainVerified +customSmtp.passEncrypted customSmtp"
-        )
+        .select("+customSmtp.passEncrypted")
         .lean();
 
       if (owner) {
@@ -380,7 +378,6 @@ const dispatchPaymentInvoiceEmail = async (
     throw new AppError("Student email address not found for this payment", 400);
   }
 
-  const pdfBuffer = await generateInvoicePdfBuffer(ctx.pdfData);
   await sendEnrollmentInvoiceEmail({
     to: ctx.studentEmail,
     studentName: ctx.pdfData.studentName,
@@ -395,7 +392,6 @@ const dispatchPaymentInvoiceEmail = async (
     currency: ctx.pdfData.currency,
     gatewayLabel: ctx.pdfData.gatewayLabel,
     paidAt: ctx.pdfData.paidAt,
-    pdfBuffer,
     brand: ctx.brand,
   });
 
@@ -403,6 +399,54 @@ const dispatchPaymentInvoiceEmail = async (
     sentTo: ctx.studentEmail,
     academyName: ctx.pdfData.academyName,
   };
+};
+
+/**
+ * Resolves the tenant-specific frontend portal URL (custom domain or academy subdomain)
+ * so gateway redirects keep multi-tenant students on their academy portal.
+ */
+export const resolvePaymentFrontendBaseUrl = async (
+  tranId: string
+): Promise<string> => {
+  const fallback = env.APP_BASE_URL.replace(/\/+$/, "");
+  const cleanTranId = tranId.trim();
+  if (!cleanTranId) return fallback;
+
+  try {
+    const payment = await Payment.findOne({ transactionId: cleanTranId })
+      .select("paymentType instructorId courseId")
+      .lean();
+
+    if (!payment || payment.paymentType !== "course_enrollment") {
+      return fallback;
+    }
+
+    let ownerId = payment.instructorId;
+    if (!ownerId && payment.courseId) {
+      const course = await Course.findById(payment.courseId)
+        .select("instructorId")
+        .lean();
+      ownerId = course?.instructorId;
+    }
+    if (!ownerId) return fallback;
+
+    const owner = await User.findById(ownerId)
+      .select("academySlug customDomain isCustomDomainVerified")
+      .lean();
+    if (!owner) return fallback;
+
+    if (owner.customDomain && owner.isCustomDomainVerified) {
+      return `https://${owner.customDomain.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
+    }
+
+    if (owner.academySlug) {
+      return `https://${owner.academySlug}.shikhaibd.com`;
+    }
+
+    return fallback;
+  } catch {
+    return fallback;
+  }
 };
 
 export interface InitSslCommerzInput {

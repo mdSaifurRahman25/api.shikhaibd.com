@@ -208,7 +208,6 @@ export interface EnrollmentInvoiceEmailPayload {
   currency: string;
   gatewayLabel: string;
   paidAt: Date;
-  pdfBuffer: Buffer;
   brand?: EmailBrandContext;
 }
 
@@ -259,7 +258,7 @@ export const sendEnrollmentInvoiceEmail = async (
 
       <p style="font-size: 14px; line-height: 1.6; color: #e2e8f0; margin-top: 0;">
         Assalamu Alaikum <strong>${safeStudent}</strong>,<br/>
-        Congratulations! You have successfully enrolled in <strong>${safeCourse}</strong> at <strong>${safeBrand}</strong>. Your official PDF invoice is attached to this email.
+        Congratulations! You have successfully enrolled in <strong>${safeCourse}</strong> at <strong>${safeBrand}</strong>. Here is your official invoice copy:
       </p>
 
       <div style="margin: 22px 0; background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 18px;">
@@ -320,8 +319,6 @@ export const sendEnrollmentInvoiceEmail = async (
     `Total Paid: ${payload.currency} ${payload.totalAmountBDT}`,
     `Gateway: ${payload.gatewayLabel}`,
     `Start learning: ${dashboardUrl}`,
-    ``,
-    `Your official PDF invoice is attached to this email.`,
   ].join("\n");
 
   await sendEmail({
@@ -330,12 +327,5 @@ export const sendEnrollmentInvoiceEmail = async (
     text,
     html,
     brand: payload.brand,
-    attachments: [
-      {
-        filename: `Invoice-${payload.transactionId}.pdf`,
-        content: payload.pdfBuffer,
-        contentType: "application/pdf",
-      },
-    ],
   });
 };

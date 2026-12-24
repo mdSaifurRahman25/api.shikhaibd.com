@@ -1,10 +1,7 @@
 import type { Request, Response } from "express";
-import { env } from "../../config/env.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { sendResponse } from "../../utils/apiResponse.js";
 import * as paymentService from "./payment.service.js";
-
-const getFrontendBaseUrl = (): string => env.APP_BASE_URL.replace(/\/+$/, "");
 
 export const initSslCommerz = asyncHandler(async (req: Request, res: Response) => {
   const result = await paymentService.initSslCommerzPayment(req.user!, req.body);
@@ -22,17 +19,19 @@ export const sslCommerzSuccess = asyncHandler(
   async (req: Request, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     const tranId = String(body.tran_id || req.query.tran_id || "").trim();
+    const frontendBaseUrl =
+      await paymentService.resolvePaymentFrontendBaseUrl(tranId);
 
     try {
       await paymentService.verifyAndCompleteSslCommerzCallback(body);
       return res.redirect(
         302,
-        `${getFrontendBaseUrl()}/payment/success?tranId=${encodeURIComponent(tranId)}`
+        `${frontendBaseUrl}/payment/success?tranId=${encodeURIComponent(tranId)}`
       );
     } catch {
       return res.redirect(
         302,
-        `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}&reason=verification_failed`
+        `${frontendBaseUrl}/payment/failed?tranId=${encodeURIComponent(tranId)}&reason=verification_failed`
       );
     }
   }
@@ -41,6 +40,8 @@ export const sslCommerzSuccess = asyncHandler(
 export const sslCommerzFail = asyncHandler(async (req: Request, res: Response) => {
   const body = (req.body || {}) as Record<string, unknown>;
   const tranId = String(body.tran_id || req.query.tran_id || "").trim();
+  const frontendBaseUrl =
+    await paymentService.resolvePaymentFrontendBaseUrl(tranId);
 
   await paymentService.markSslCommerzPaymentFailedOrCancelled(
     tranId,
@@ -50,7 +51,7 @@ export const sslCommerzFail = asyncHandler(async (req: Request, res: Response) =
 
   return res.redirect(
     302,
-    `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}`
+    `${frontendBaseUrl}/payment/failed?tranId=${encodeURIComponent(tranId)}`
   );
 });
 
@@ -58,6 +59,8 @@ export const sslCommerzCancel = asyncHandler(
   async (req: Request, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     const tranId = String(body.tran_id || req.query.tran_id || "").trim();
+    const frontendBaseUrl =
+      await paymentService.resolvePaymentFrontendBaseUrl(tranId);
 
     await paymentService.markSslCommerzPaymentFailedOrCancelled(
       tranId,
@@ -67,7 +70,7 @@ export const sslCommerzCancel = asyncHandler(
 
     return res.redirect(
       302,
-      `${getFrontendBaseUrl()}/payment/cancelled?tranId=${encodeURIComponent(tranId)}`
+      `${frontendBaseUrl}/payment/cancelled?tranId=${encodeURIComponent(tranId)}`
     );
   }
 );
@@ -190,6 +193,8 @@ const extractEpsTranId = (req: Request): string => {
 
 export const epsCallback = asyncHandler(async (req: Request, res: Response) => {
   const tranId = extractEpsTranId(req);
+  const frontendBaseUrl =
+    await paymentService.resolvePaymentFrontendBaseUrl(tranId);
 
   try {
     const result = await paymentService.verifyAndCompleteEpsTransaction(tranId);
@@ -197,30 +202,30 @@ export const epsCallback = asyncHandler(async (req: Request, res: Response) => {
     if (result.state === "completed") {
       return res.redirect(
         302,
-        `${getFrontendBaseUrl()}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps`
+        `${frontendBaseUrl}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps`
       );
     }
     if (result.state === "cancelled") {
       return res.redirect(
         302,
-        `${getFrontendBaseUrl()}/payment/cancelled?tranId=${encodeURIComponent(tranId)}`
+        `${frontendBaseUrl}/payment/cancelled?tranId=${encodeURIComponent(tranId)}`
       );
     }
     if (result.state === "pending") {
       return res.redirect(
         302,
-        `${getFrontendBaseUrl()}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps&pending=1`
+        `${frontendBaseUrl}/payment/success?tranId=${encodeURIComponent(tranId)}&provider=eps&pending=1`
       );
     }
 
     return res.redirect(
       302,
-      `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}`
+      `${frontendBaseUrl}/payment/failed?tranId=${encodeURIComponent(tranId)}`
     );
   } catch {
     return res.redirect(
       302,
-      `${getFrontendBaseUrl()}/payment/failed?tranId=${encodeURIComponent(tranId)}&reason=verification_failed`
+      `${frontendBaseUrl}/payment/failed?tranId=${encodeURIComponent(tranId)}&reason=verification_failed`
     );
   }
 });
