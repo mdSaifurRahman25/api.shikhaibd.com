@@ -37,13 +37,14 @@ This repository contains the **Core LMS Backend API** built with **Node.js, Expr
 
 ## Demo / Test Credentials
 
-Seed the database once with `npm run seed` (idempotent `upsert` script):
+Seed the database cleanly with `npm run reset-seed`:
 
-| Role | Email | Password | Notes |
+| Role | Login URL | Email | Password / Notes |
 | --- | --- | --- | --- |
-| **Student** | `student@shikhaibd.com` | `Student@1234` | Has 1 Approved course + verified SSLCommerz receipt |
-| **Instructor** | `instructor@shikhaibd.com` | `Instructor@1234` | Owns `jahangirkabir.shikhaibd.com` + 8 courses |
-| **Admin** | `admin@shikhaibd.com` | `Admin@1234` | Full platform control & revenue analytics |
+| **Super Admin** | https://app.shikhaibd.com/login | `admin@shikhaibd.com` | `Admin@1234` — Full platform control, 360° business analytics, payouts & AI Brain |
+| **Instructor (Academy Owner)** | https://jahangirkabir.shikhaibd.com/login | `instructor@shikhaibd.com` | `Instructor@1234` — Owns `jahangirkabir.shikhaibd.com` + 5 courses |
+| **Instructor #2 (Academy Owner)** | https://shikhai-bd-academy.shikhaibd.com/login | `academy1@shikhaibd.com` | `Academy@1234` — Owns `shikhai-bd-academy.shikhaibd.com` + 5 courses |
+| **Student** | https://jahangirkabir.shikhaibd.com/login | `developerzonebd123@gmail.com` | Or sign up with Email OTP / Google Sign-In on any academy storefront |
 
 ---
 
@@ -52,7 +53,9 @@ Seed the database once with `npm run seed` (idempotent `upsert` script):
 - **Runtime & Framework**: Node.js, Express 5, TypeScript (`NodeNext` ESM)
 - **Database & ODM**: MongoDB + Mongoose 9
 - **Validation**: Zod (request body & query validation middleware)
-- **Authentication**: Email/Password (`bcryptjs`) + Google OAuth (**Better Auth** bridged to server-issued JWT)
+- **Authentication**: Email/Password (`bcryptjs`) + 6-digit OTP + Google OAuth (**Better Auth** bridged to server-issued `HttpOnly` JWT)
+- **Documents & Email**: `pdfkit` (Official PDF Invoices & Verified PDF Certificates) + `nodemailer` (Central & Tenant Custom SMTP)
+- **AI Assistant**: Hybrid OpenRouter RAG (`deepseek/deepseek-chat` for text + `google/gemini-2.0-flash-001` for photo analysis) backed by MongoDB `AiKnowledge` & `AiQueryLog`
 - **Security**: `helmet`, `cors` (multi-tenant wildcard origin matcher), `cookie-parser`, `morgan`
 - **Payments (BDT)**: **SSLCommerz** (Sandbox/Live v4 + Validation API) & **EPS** (HMAC-SHA512 `x-hash` + Bearer Token + Transaction Verification API)
 
