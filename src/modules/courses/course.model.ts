@@ -31,6 +31,7 @@ export interface ICourse extends Document {
   price: number;
   currency: "BDT";
   seatLimit: number;
+  isUnlimitedSeats: boolean;
   enrolledCount: number;
   instructorId: Types.ObjectId;
   academySlug?: string;
@@ -85,7 +86,8 @@ const courseSchema = new Schema<ICourse>(
     },
     price: { type: Number, required: true, min: 0, index: true },
     currency: { type: String, enum: ["BDT"], default: "BDT" },
-    seatLimit: { type: Number, required: true, min: 1, default: 50 },
+    seatLimit: { type: Number, required: true, min: 0, default: 50 },
+    isUnlimitedSeats: { type: Boolean, default: false },
     enrolledCount: { type: Number, default: 0, min: 0 },
     instructorId: {
       type: Schema.Types.ObjectId,

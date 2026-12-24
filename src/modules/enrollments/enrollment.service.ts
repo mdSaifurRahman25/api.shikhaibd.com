@@ -21,7 +21,11 @@ export const reserveCourseSeatAtomically = async (courseId: string) => {
   const updatedCourse = await Course.findOneAndUpdate(
     {
       _id: courseId,
-      $expr: { $lt: ["$enrolledCount", "$seatLimit"] },
+      $or: [
+        { isUnlimitedSeats: true },
+        { seatLimit: { $lte: 0 } },
+        { $expr: { $lt: ["$enrolledCount", "$seatLimit"] } },
+      ],
     },
     { $inc: { enrolledCount: 1 } },
     { new: true }
@@ -67,8 +71,12 @@ export const createEnrollment = async (
     throw new AppError("You are already enrolled in this course", 409);
   }
 
-  // Business Rule 2: Enforce Seat Limit Capacity
-  if (course.enrolledCount >= course.seatLimit) {
+  // Business Rule 2: Enforce Seat Limit Capacity (skip if Unlimited Seats)
+  if (
+    !course.isUnlimitedSeats &&
+    course.seatLimit > 0 &&
+    course.enrolledCount >= course.seatLimit
+  ) {
     throw new AppError(
       "Sorry, all seats for this course batch are currently full.",
       409

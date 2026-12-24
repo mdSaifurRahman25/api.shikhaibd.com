@@ -10,6 +10,7 @@ export interface IAcademyBrand {
   bannerUrl?: string;
   tagline?: string;
   bio?: string;
+  address?: string;
   whatsapp?: string;
   facebookUrl?: string;
   youtubeUrl?: string;
@@ -50,6 +51,7 @@ const academyBrandSchema = new Schema<IAcademyBrand>(
     bannerUrl: { type: String, trim: true },
     tagline: { type: String, trim: true },
     bio: { type: String, trim: true },
+    address: { type: String, trim: true },
     whatsapp: { type: String, trim: true },
     facebookUrl: { type: String, trim: true },
     youtubeUrl: { type: String, trim: true },

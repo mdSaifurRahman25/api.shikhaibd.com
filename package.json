@@ -17,6 +17,7 @@
     "@better-auth/mongo-adapter": "^1.7.31",
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.7.31",
+    "cloudinary": "^2.12.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -27,6 +28,7 @@
     "mongodb": "^7.10.1",
     "mongoose": "^9.13.6",
     "morgan": "^1.12.1",
+    "multer": "^2.5.0",
     "nodemailer": "^11.1.0",
     "zod": "^4.6.7"
   },
@@ -37,6 +39,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/morgan": "^1.9.10",
+    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "tsx": "^4.23.16",

@@ -44,11 +44,20 @@ export const updateMyAcademySchema = z.object({
         bannerUrl: z.string().trim().max(500).optional(),
         tagline: z.string().trim().max(160).optional(),
         bio: z.string().trim().max(1000).optional(),
+        address: z.string().trim().max(300).optional(),
         whatsapp: z.string().trim().max(30).optional(),
         facebookUrl: z.string().trim().max(300).optional(),
         youtubeUrl: z.string().trim().max(300).optional(),
       })
       .optional(),
+  }),
+});
+
+export const updateMyProfileSchema = z.object({
+  body: z.object({
+    name: z.string().trim().min(2, "Name must be at least 2 characters").max(80).optional(),
+    phone: z.string().trim().min(8, "Please enter a valid phone number").max(20).optional().or(z.literal("")),
+    avatar: z.string().trim().url("Avatar must be a valid URL").optional().or(z.literal("")),
   }),
 });
 

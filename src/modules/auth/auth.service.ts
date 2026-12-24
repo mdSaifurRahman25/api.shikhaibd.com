@@ -127,13 +127,19 @@ export const registerUser = async (input: RegisterInput) => {
   let academySlug: string | undefined;
   let academyName: string | undefined;
 
-  if (role === "instructor") {
-    academyName = input.academyName?.trim() || `${input.name.trim()} Academy`;
-    const baseSlug = input.academySlug || slugify(academyName) || "academy";
-    const slugTaken = await User.findOne({ academySlug: baseSlug });
-    academySlug = slugTaken
-      ? `${baseSlug}-${Math.floor(100 + Math.random() * 900)}`
-      : baseSlug;
+  // Do NOT auto-generate a random subdomain on sign-up unless explicitly provided.
+  // Academy owners configure their Academy Name, Address & custom Subdomain in the dashboard.
+  if (role === "instructor" && input.academySlug) {
+    const baseSlug = slugify(input.academySlug);
+    if (baseSlug) {
+      const slugTaken = await User.findOne({ academySlug: baseSlug });
+      if (!slugTaken) {
+        academySlug = baseSlug;
+      }
+    }
+  }
+  if (role === "instructor" && input.academyName?.trim()) {
+    academyName = input.academyName.trim();
   }
 
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);

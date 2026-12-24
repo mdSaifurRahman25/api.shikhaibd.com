@@ -6,11 +6,25 @@ import {
   createTeamMemberSchema,
   toggleUserBlockSchema,
   updateMyAcademySchema,
+  updateMyProfileSchema,
   updateTeamMemberSchema,
   updateUserRoleSchema,
 } from "./user.validation.js";
 
 const router = Router();
+
+router.get(
+  "/check-slug",
+  verifyToken,
+  userController.handleCheckAcademySlug
+);
+
+router.patch(
+  "/me/profile",
+  verifyToken,
+  validateRequest(updateMyProfileSchema),
+  userController.handleUpdateMyProfile
+);
 
 router.patch(
   "/me/academy",

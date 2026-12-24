@@ -12,11 +12,88 @@ export interface UpdateAcademyPayload {
     bannerUrl?: string;
     tagline?: string;
     bio?: string;
+    address?: string;
     whatsapp?: string;
     facebookUrl?: string;
     youtubeUrl?: string;
   };
 }
+
+const RESERVED_SLUGS = new Set([
+  "www",
+  "app",
+  "api",
+  "admin",
+  "webbackend",
+  "mail",
+  "support",
+  "blog",
+  "docs",
+  "status",
+]);
+
+export const checkAcademySlugAvailability = async (
+  rawSlug: string,
+  currentUserId?: string
+) => {
+  const slug = rawSlug.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) {
+    return {
+      slug,
+      available: false,
+      reason:
+        "Use 3–40 lowercase letters, numbers, or hyphens (cannot start or end with a hyphen).",
+    };
+  }
+  if (RESERVED_SLUGS.has(slug)) {
+    return {
+      slug,
+      available: false,
+      reason: "This subdomain is reserved by ShikhaiBD.",
+    };
+  }
+
+  const query: Record<string, unknown> = { academySlug: slug };
+  if (currentUserId) {
+    query._id = { $ne: currentUserId };
+  }
+  const existing = await User.findOne(query).select("_id").lean();
+
+  if (existing) {
+    return {
+      slug,
+      available: false,
+      reason: "This subdomain is already taken. Please try a different name.",
+    };
+  }
+
+  return {
+    slug,
+    available: true,
+    reason: `${slug}.shikhaibd.com is available!`,
+  };
+};
+
+export const updateMyProfile = async (
+  userId: string,
+  payload: { name?: string; phone?: string; avatar?: string }
+) => {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+
+  if (payload.name !== undefined) user.name = payload.name.trim();
+  if (payload.phone !== undefined) user.phone = payload.phone.trim() || undefined;
+  if (payload.avatar !== undefined) user.avatar = payload.avatar.trim() || undefined;
+
+  await user.save();
+  return User.findById(user._id)
+    .select(
+      "name email phone avatar role academyName academySlug customDomain isCustomDomainVerified subscriptionPlan subscriptionStatus"
+    )
+    .lean();
+};
 
 export const updateMyAcademy = async (
   userId: string,

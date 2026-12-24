@@ -64,17 +64,6 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
     }
   } else {
     const displayName = identity.name.trim() || normalizedEmail.split("@")[0];
-    const academyName = `${displayName} Academy`;
-    const baseSlug =
-      academyName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 32) || "academy";
-    const slugTaken = await User.findOne({ academySlug: baseSlug }).lean();
-    const academySlug = slugTaken
-      ? `${baseSlug}-${Math.floor(100 + Math.random() * 900)}`
-      : baseSlug;
 
     user = await User.create({
       name: displayName,
@@ -84,8 +73,6 @@ const findOrCreateGoogleUser = async (identity: VerifiedGoogleIdentity) => {
       authProvider: "google",
       avatar: identity.avatar,
       role: "instructor",
-      academyName,
-      academySlug,
     });
   }
 

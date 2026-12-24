@@ -3,6 +3,34 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { sendResponse } from "../../utils/apiResponse.js";
 import * as userService from "./user.service.js";
 
+export const handleCheckAcademySlug = asyncHandler(
+  async (req: Request, res: Response) => {
+    const slug = String(req.query.slug || "");
+    const result = await userService.checkAcademySlugAvailability(
+      slug,
+      req.user?.id
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: result.available
+        ? "Subdomain is available"
+        : "Subdomain is unavailable",
+      data: result,
+    });
+  }
+);
+
+export const handleUpdateMyProfile = asyncHandler(
+  async (req: Request, res: Response) => {
+    const profile = await userService.updateMyProfile(req.user!.id, req.body);
+    return sendResponse(res, {
+      statusCode: 200,
+      message: "Profile updated successfully",
+      data: profile,
+    });
+  }
+);
+
 export const handleUpdateMyAcademy = asyncHandler(
   async (req: Request, res: Response) => {
     const academy = await userService.updateMyAcademy(req.user!.id, req.body);

@@ -6,6 +6,7 @@ import enrollmentRoutes from "../modules/enrollments/enrollment.routes.js";
 import paymentRoutes from "../modules/payments/payment.routes.js";
 import supportRoutes from "../modules/support/support.routes.js";
 import tenantRoutes from "../modules/tenants/tenant.routes.js";
+import uploadRoutes from "../modules/uploads/upload.routes.js";
 import userRoutes from "../modules/users/user.routes.js";
 
 const router = Router();
@@ -17,6 +18,7 @@ router.use("/enrollments", enrollmentRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/support", supportRoutes);
 router.use("/tenants", tenantRoutes);
+router.use("/uploads", uploadRoutes);
 router.use("/users", userRoutes);
 
 export default router;
