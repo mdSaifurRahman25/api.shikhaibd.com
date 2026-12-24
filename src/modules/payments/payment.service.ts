@@ -11,6 +11,14 @@ import {
 import { User } from "../users/user.model.js";
 import { Payment, type IPayment } from "./payment.model.js";
 import {
+  generateInvoicePdfBuffer,
+  type InvoicePdfData,
+} from "./invoice.pdf.js";
+import {
+  sendEnrollmentInvoiceEmail,
+  type EmailBrandContext,
+} from "../../utils/mailer.js";
+import {
   initSslCommerzSession,
   validateSslCommerzPayment,
   type SslCommerzCredentials,
@@ -238,7 +246,163 @@ export const fulfillVerifiedPayment = async (
   payment.gatewayPayload = gatewayData;
   await payment.save();
 
+  // Automatically email academy-branded PDF invoice (non-blocking so email issues never fail payment verification)
+  void dispatchPaymentInvoiceEmail(payment).catch((err) => {
+    console.error("[Invoice Email Error]:", err);
+  });
+
   return payment;
+};
+
+interface ResolvedInvoiceContext {
+  pdfData: InvoicePdfData;
+  studentEmail: string;
+  brand?: EmailBrandContext;
+}
+
+const resolvePaymentInvoiceContext = async (
+  payment: Pick<
+    IPayment,
+    | "userId"
+    | "instructorId"
+    | "courseId"
+    | "paymentType"
+    | "subscriptionPlan"
+    | "provider"
+    | "transactionId"
+    | "baseAmount"
+    | "gatewayFeeBDT"
+    | "platformFeeBDT"
+    | "amount"
+    | "currency"
+    | "status"
+    | "verified"
+    | "paidAt"
+    | "createdAt"
+  >
+): Promise<ResolvedInvoiceContext> => {
+  const student = await User.findById(payment.userId)
+    .select("name email phone")
+    .lean();
+
+  const studentName = student?.name || "ShikhaiBD Learner";
+  const studentEmail = student?.email || "";
+  const studentPhone = student?.phone || undefined;
+
+  let academyName = "ShikhaiBD";
+  let academyPortalUrl = env.APP_BASE_URL.replace(/\/+$/, "");
+  let academyEmail: string | undefined;
+  let brand: EmailBrandContext | undefined;
+
+  let itemTitle = "Course Enrollment";
+  let itemSubtitle = "Online Course Access";
+
+  if (payment.paymentType === "course_enrollment" && payment.courseId) {
+    const course = await Course.findById(payment.courseId)
+      .select("title category instructorId")
+      .lean();
+    if (course?.title) {
+      itemTitle = course.title;
+      itemSubtitle = course.category
+        ? `Course Enrollment • ${course.category}`
+        : "Course Enrollment";
+    }
+
+    const ownerId = payment.instructorId || course?.instructorId;
+    if (ownerId) {
+      const owner = await User.findById(ownerId)
+        .select(
+          "name email academyName academySlug customDomain isCustomDomainVerified +customSmtp.passEncrypted customSmtp"
+        )
+        .lean();
+
+      if (owner) {
+        academyName = owner.academyName?.trim() || owner.name || "ShikhaiBD";
+        academyEmail = owner.email;
+        if (owner.customDomain && owner.isCustomDomainVerified) {
+          academyPortalUrl = `https://${owner.customDomain.replace(/^https?:\/\//i, "")}`;
+        } else if (owner.academySlug) {
+          academyPortalUrl = `https://${owner.academySlug}.shikhaibd.com`;
+        }
+        brand = {
+          brandName: academyName,
+          replyTo: owner.email,
+          customSmtp: owner.customSmtp,
+        };
+      }
+    }
+  } else if (payment.paymentType === "saas_subscription") {
+    const planLabel = (payment.subscriptionPlan || "pro").toUpperCase();
+    itemTitle = `ShikhaiBD SaaS ${planLabel} Plan`;
+    itemSubtitle = "Monthly Academy Subscription";
+  }
+
+  const baseAmountBDT =
+    payment.baseAmount && payment.baseAmount > 0
+      ? payment.baseAmount
+      : payment.amount;
+  const feeAmountBDT = Math.max(0, payment.amount - baseAmountBDT);
+  const shortSuffix = payment.transactionId.slice(-8).toUpperCase();
+  const invoiceNumber = `INV-${shortSuffix}`;
+  const gatewayLabel =
+    payment.provider === "eps" ? "EPS Pay" : "SSLCommerz";
+
+  return {
+    studentEmail,
+    brand,
+    pdfData: {
+      invoiceNumber,
+      transactionId: payment.transactionId,
+      paidAt: payment.paidAt || payment.createdAt || new Date(),
+      academyName,
+      academyPortalUrl,
+      academyEmail,
+      studentName,
+      studentEmail,
+      studentPhone,
+      itemTitle,
+      itemSubtitle,
+      baseAmountBDT,
+      feeAmountBDT,
+      totalAmountBDT: payment.amount,
+      currency: payment.currency || "BDT",
+      gatewayLabel,
+      statusLabel: payment.verified ? "Verified & Paid" : payment.status,
+    },
+  };
+};
+
+const dispatchPaymentInvoiceEmail = async (
+  payment: IPayment
+): Promise<{ sentTo: string; academyName: string }> => {
+  const ctx = await resolvePaymentInvoiceContext(payment);
+  if (!ctx.studentEmail) {
+    throw new AppError("Student email address not found for this payment", 400);
+  }
+
+  const pdfBuffer = await generateInvoicePdfBuffer(ctx.pdfData);
+  await sendEnrollmentInvoiceEmail({
+    to: ctx.studentEmail,
+    studentName: ctx.pdfData.studentName,
+    academyName: ctx.pdfData.academyName,
+    academyPortalUrl: ctx.pdfData.academyPortalUrl,
+    courseTitle: ctx.pdfData.itemTitle,
+    invoiceNumber: ctx.pdfData.invoiceNumber,
+    transactionId: ctx.pdfData.transactionId,
+    baseAmountBDT: ctx.pdfData.baseAmountBDT,
+    feeAmountBDT: ctx.pdfData.feeAmountBDT,
+    totalAmountBDT: ctx.pdfData.totalAmountBDT,
+    currency: ctx.pdfData.currency,
+    gatewayLabel: ctx.pdfData.gatewayLabel,
+    paidAt: ctx.pdfData.paidAt,
+    pdfBuffer,
+    brand: ctx.brand,
+  });
+
+  return {
+    sentTo: ctx.studentEmail,
+    academyName: ctx.pdfData.academyName,
+  };
 };
 
 export interface InitSslCommerzInput {
@@ -482,20 +646,101 @@ export const getPaymentByTranId = async (
   const payment = await Payment.findOne({ transactionId: tranId })
     .populate("courseId", "title slug thumbnail price")
     .populate("enrollmentId", "status approvedAt paidAt")
+    .populate("instructorId", "name academyName academySlug")
+    .populate("userId", "name email")
     .lean();
 
   if (!payment) {
     throw new AppError("Payment record not found", 404);
   }
 
+  const payerId =
+    typeof payment.userId === "object" && payment.userId && "_id" in payment.userId
+      ? String((payment.userId as { _id: unknown })._id)
+      : String(payment.userId);
+
+  const instructorOwnerId =
+    payment.instructorId &&
+    typeof payment.instructorId === "object" &&
+    "_id" in payment.instructorId
+      ? String((payment.instructorId as { _id: unknown })._id)
+      : payment.instructorId
+        ? String(payment.instructorId)
+        : null;
+
   if (
     actor.role !== "admin" &&
-    payment.userId.toString() !== actor.id
+    payerId !== actor.id &&
+    instructorOwnerId !== actor.id
   ) {
     throw new AppError("You do not have permission to view this payment", 403);
   }
 
+  const instructorObj =
+    payment.instructorId && typeof payment.instructorId === "object"
+      ? (payment.instructorId as { academyName?: string; name?: string })
+      : null;
+  const studentObj =
+    payment.userId && typeof payment.userId === "object"
+      ? (payment.userId as { email?: string; name?: string })
+      : null;
+
+  return {
+    ...payment,
+    academyName:
+      instructorObj?.academyName?.trim() ||
+      instructorObj?.name?.trim() ||
+      "ShikhaiBD",
+    studentEmail: studentObj?.email || undefined,
+  };
+};
+
+const findAuthorizedPaymentDoc = async (
+  tranId: string,
+  actor: AuthenticatedUser
+): Promise<IPayment> => {
+  const payment = await Payment.findOne({ transactionId: tranId });
+  if (!payment) {
+    throw new AppError("Payment record not found", 404);
+  }
+
+  const isOwner = payment.userId.toString() === actor.id;
+  const isInstructor =
+    payment.instructorId && payment.instructorId.toString() === actor.id;
+
+  if (actor.role !== "admin" && !isOwner && !isInstructor) {
+    throw new AppError("You do not have permission to access this invoice", 403);
+  }
+
+  if (!payment.verified || payment.status !== "completed") {
+    throw new AppError(
+      "Invoice PDF is only available for verified and completed payments",
+      400
+    );
+  }
+
   return payment;
+};
+
+export const generatePaymentInvoicePdf = async (
+  tranId: string,
+  actor: AuthenticatedUser
+): Promise<{ filename: string; buffer: Buffer }> => {
+  const payment = await findAuthorizedPaymentDoc(tranId, actor);
+  const ctx = await resolvePaymentInvoiceContext(payment);
+  const buffer = await generateInvoicePdfBuffer(ctx.pdfData);
+  return {
+    filename: `Invoice-${payment.transactionId}.pdf`,
+    buffer,
+  };
+};
+
+export const resendPaymentInvoiceEmail = async (
+  tranId: string,
+  actor: AuthenticatedUser
+): Promise<{ sentTo: string; academyName: string }> => {
+  const payment = await findAuthorizedPaymentDoc(tranId, actor);
+  return dispatchPaymentInvoiceEmail(payment);
 };
 
 export const getAllPayments = async () => {

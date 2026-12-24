@@ -30,17 +30,29 @@ const isAllowedOrigin = (origin: string): boolean => {
   return false;
 };
 
+// Payment gateway browser form-POST redirects & IPN callbacks arrive from external gateway origins
+// (e.g. sandbox.sslcommerz.com, securepay.sslcommerz.com, pg.eps.com.bd, or "null").
+// They do not use browser cookies and are verified server-to-server.
+const isPaymentGatewayCallbackPath = (reqPath: string): boolean =>
+  /^\/api\/v1\/payments\/(sslcommerz|eps)\/(success|fail|cancel|ipn)(\/|$)/i.test(
+    reqPath
+  );
+
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow non-browser requests (server-to-server, mobile apps, health checks)
-      if (!origin || isAllowedOrigin(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error(`CORS blocked for origin: ${origin}`));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    if (isPaymentGatewayCallbackPath(req.path)) {
+      callback(null, { origin: true, credentials: false });
+      return;
+    }
+
+    const origin = req.header("Origin");
+    // Allow non-browser requests (server-to-server, mobile apps, health checks)
+    if (!origin || isAllowedOrigin(origin)) {
+      callback(null, { origin: true, credentials: true });
+      return;
+    }
+
+    callback(new Error(`CORS blocked for origin: ${origin}`));
   })
 );
 

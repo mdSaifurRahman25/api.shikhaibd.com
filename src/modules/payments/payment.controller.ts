@@ -106,6 +106,33 @@ export const getPaymentByTranId = asyncHandler(
   }
 );
 
+export const downloadPaymentInvoicePdf = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { filename, buffer } = await paymentService.generatePaymentInvoicePdf(
+      String(req.params.tranId),
+      req.user!
+    );
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Length", String(buffer.length));
+    return res.status(200).send(buffer);
+  }
+);
+
+export const resendPaymentInvoice = asyncHandler(
+  async (req: Request, res: Response) => {
+    const result = await paymentService.resendPaymentInvoiceEmail(
+      String(req.params.tranId),
+      req.user!
+    );
+    return sendResponse(res, {
+      statusCode: 200,
+      message: `Invoice PDF emailed to ${result.sentTo}`,
+      data: result,
+    });
+  }
+);
+
 export const getAllPayments = asyncHandler(async (_req: Request, res: Response) => {
   const payments = await paymentService.getAllPayments();
   return sendResponse(res, {

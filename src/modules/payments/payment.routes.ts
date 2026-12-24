@@ -36,6 +36,8 @@ router.post("/eps/verify/:tranId", verifyToken, paymentController.verifyEpsStatu
 // Authenticated Payment History & Receipts
 router.get("/my", verifyToken, paymentController.getMyPayments);
 router.get("/", verifyToken, verifyRole("admin"), paymentController.getAllPayments);
+router.get("/:tranId/invoice.pdf", verifyToken, paymentController.downloadPaymentInvoicePdf);
+router.post("/:tranId/resend-invoice", verifyToken, paymentController.resendPaymentInvoice);
 router.get("/:tranId", verifyToken, paymentController.getPaymentByTranId);
 
 export default router;
