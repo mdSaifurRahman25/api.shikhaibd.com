@@ -31,7 +31,7 @@ export const handleUploadImage = asyncHandler(
 
     return sendResponse(res, {
       statusCode: 201,
-      message: "Image uploaded and optimized to WebP successfully",
+      message: "Image uploaded successfully",
       data: result,
     });
   }
@@ -44,7 +44,24 @@ export const handleInitBunnyVideo = asyncHandler(
 
     return sendResponse(res, {
       statusCode: 201,
-      message: "Bunny Stream upload slot initialized",
+      message: "Video upload initialized",
+      data: result,
+    });
+  }
+);
+
+export const handleUploadVideo = asyncHandler(
+  async (req: Request, res: Response) => {
+    if (!req.file || !req.file.buffer) {
+      throw new AppError("Please select a video file to upload", 400);
+    }
+
+    const title = String(req.body?.title || req.file.originalname || "Lesson Video");
+    const result = await uploadService.uploadVideoFile(req.file.buffer, title);
+
+    return sendResponse(res, {
+      statusCode: 201,
+      message: "Video uploaded successfully",
       data: result,
     });
   }

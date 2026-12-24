@@ -31,6 +31,27 @@ const imageUpload = multer({
   },
 });
 
+const ALLOWED_VIDEO_MIME = new Set([
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/x-matroska",
+]);
+
+const videoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 500 * 1024 * 1024, // 500 MB max
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_VIDEO_MIME.has(file.mimetype)) {
+      cb(new AppError("Only MP4, WebM, MOV, or MKV video files are allowed", 400));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
 const router = Router();
 
 router.post(
@@ -38,6 +59,14 @@ router.post(
   verifyToken,
   imageUpload.single("file"),
   uploadController.handleUploadImage
+);
+
+router.post(
+  "/video",
+  verifyToken,
+  verifyRole("instructor", "admin"),
+  videoUpload.single("file"),
+  uploadController.handleUploadVideo
 );
 
 router.post(

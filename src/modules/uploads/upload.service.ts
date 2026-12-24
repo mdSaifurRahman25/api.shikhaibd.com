@@ -12,7 +12,7 @@ const ensureCloudinaryConfigured = () => {
     !env.CLOUDINARY_API_SECRET
   ) {
     throw new AppError(
-      "Cloudinary is not configured yet. Please add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to your server environment.",
+      "Image upload service is temporarily unavailable. Please contact ShikhaiBD Support.",
       503
     );
   }
@@ -67,7 +67,7 @@ export const uploadImageToCloudinary = async (
         if (error || !result) {
           reject(
             new AppError(
-              error?.message || "Image upload to Cloudinary failed",
+              error?.message || "Image upload failed. Please try again.",
               502
             )
           );
@@ -107,7 +107,7 @@ export const initBunnyStreamUpload = async (
 ): Promise<BunnyVideoInitResult> => {
   if (!env.BUNNY_STREAM_LIBRARY_ID || !env.BUNNY_STREAM_API_KEY) {
     throw new AppError(
-      "Bunny Stream is not configured yet. Add BUNNY_STREAM_LIBRARY_ID and BUNNY_STREAM_API_KEY in your server environment to enable direct Bunny video uploads.",
+      "Direct video upload is not activated on your workspace yet. Please contact ShikhaiBD Support or use YouTube/Vimeo embed.",
       503
     );
   }
@@ -129,16 +129,15 @@ export const initBunnyStreamUpload = async (
   );
 
   if (!createRes.ok) {
-    const errText = await createRes.text();
     throw new AppError(
-      `Bunny Stream video creation failed (${createRes.status}): ${errText.slice(0, 120)}`,
+      "Could not initialize video upload. Please try again shortly.",
       502
     );
   }
 
   const data = (await createRes.json()) as { guid?: string };
   if (!data.guid) {
-    throw new AppError("Bunny Stream did not return a video GUID", 502);
+    throw new AppError("Video service did not return a valid video ID.", 502);
   }
 
   const expirationTime = Math.floor(Date.now() / 1000) + 3600; // 1 hour
@@ -154,5 +153,37 @@ export const initBunnyStreamUpload = async (
     tusUploadEndpoint: "https://video.bunnycdn.com/tusupload",
     expirationTime,
     authorizationSignature,
+  };
+};
+
+export const uploadVideoFile = async (
+  buffer: Buffer,
+  title: string
+): Promise<{ videoId: string; embedUrl: string }> => {
+  const slot = await initBunnyStreamUpload(title);
+  const apiKey = env.BUNNY_STREAM_API_KEY.trim();
+
+  const uploadRes = await fetch(
+    `https://video.bunnycdn.com/library/${slot.libraryId}/videos/${slot.videoId}`,
+    {
+      method: "PUT",
+      headers: {
+        AccessKey: apiKey,
+        "Content-Type": "application/octet-stream",
+      },
+      body: new Uint8Array(buffer),
+    }
+  );
+
+  if (!uploadRes.ok) {
+    throw new AppError(
+      "Video upload failed while transferring file. Please try again.",
+      502
+    );
+  }
+
+  return {
+    videoId: slot.videoId,
+    embedUrl: slot.embedUrl,
   };
 };
