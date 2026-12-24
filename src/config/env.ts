@@ -76,4 +76,11 @@ export const env = {
   // Bunny Stream Video Hosting (Paid Tier / Anti-Piracy HLS)
   BUNNY_STREAM_LIBRARY_ID: process.env.BUNNY_STREAM_LIBRARY_ID || "",
   BUNNY_STREAM_API_KEY: process.env.BUNNY_STREAM_API_KEY || "",
+
+  // AI Assistant (OpenRouter — Hybrid DeepSeek Text + Gemini Flash Vision)
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || "",
+  OPENROUTER_TEXT_MODEL:
+    process.env.OPENROUTER_TEXT_MODEL || "deepseek/deepseek-chat",
+  OPENROUTER_VISION_MODEL:
+    process.env.OPENROUTER_VISION_MODEL || "google/gemini-2.0-flash-001",
 } as const;
