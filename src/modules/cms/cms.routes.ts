@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { type NextFunction, type Request, type Response, Router } from "express";
 import { verifyModerator, verifyToken } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as cmsController from "./cms.controller.js";
@@ -21,6 +21,47 @@ import {
 
 const router = Router();
 
+// Lightweight per-IP rate limiter for public contact lead submissions
+// (max 5 requests per 10 minutes per IP) to prevent spam/email flooding.
+const LEAD_RATE_WINDOW_MS = 10 * 60 * 1000;
+const LEAD_RATE_MAX_REQUESTS = 5;
+const leadRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+const publicLeadRateLimiter = (req: Request, res: Response, next: NextFunction) => {
+  const now = Date.now();
+  const forwarded = req.headers["x-forwarded-for"];
+  const rawIp = Array.isArray(forwarded)
+    ? forwarded[0]
+    : typeof forwarded === "string"
+      ? forwarded.split(",")[0]
+      : req.ip || req.socket.remoteAddress || "unknown";
+  const clientKey = String(rawIp || "unknown").trim();
+
+  if (leadRateBuckets.size > 1000) {
+    for (const [key, entry] of leadRateBuckets.entries()) {
+      if (entry.resetAt <= now) leadRateBuckets.delete(key);
+    }
+  }
+
+  const bucket = leadRateBuckets.get(clientKey);
+  if (!bucket || bucket.resetAt <= now) {
+    leadRateBuckets.set(clientKey, { count: 1, resetAt: now + LEAD_RATE_WINDOW_MS });
+    return next();
+  }
+
+  if (bucket.count >= LEAD_RATE_MAX_REQUESTS) {
+    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    res.setHeader("Retry-After", String(retryAfterSec));
+    return res.status(429).json({
+      success: false,
+      message: "Too many messages submitted. Please wait a few minutes and try again.",
+    });
+  }
+
+  bucket.count += 1;
+  return next();
+};
+
 // ---------------------------------------------------------------------------
 // PUBLIC STOREFRONT CMS ENDPOINTS (resolved via ?host= or ?academySlug=)
 // ---------------------------------------------------------------------------
@@ -34,6 +75,7 @@ router.get("/public/sitemap", cmsController.getPublicSitemap);
 router.get("/media/:filename", serveFirstPartyMedia);
 router.post(
   "/public/leads",
+  publicLeadRateLimiter,
   validateRequest(submitPublicLeadSchema),
   cmsController.submitPublicLead
 );

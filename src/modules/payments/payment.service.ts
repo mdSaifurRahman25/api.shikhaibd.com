@@ -668,12 +668,13 @@ export const markSslCommerzPaymentFailedOrCancelled = async (
   payload: Record<string, unknown>
 ) => {
   if (!tranId) return;
-  const payment = await Payment.findOne({ transactionId: tranId });
-  if (!payment || payment.verified) return;
 
-  payment.status = status;
-  payment.gatewayPayload = payload;
-  await payment.save();
+  // Atomic guard: only transition an unverified pending payment so a spoofed
+  // or delayed fail/cancel callback can never downgrade a completed payment.
+  await Payment.updateOne(
+    { transactionId: tranId, verified: false, status: "pending" },
+    { $set: { status, gatewayPayload: payload } }
+  );
 };
 
 export const getMyPayments = async (userId: string) => {
