@@ -645,7 +645,116 @@ export const deleteOwnerBlogPost = async (
 // 3. DOC ARTICLES
 // ---------------------------------------------------------------------------
 
+const buildStarterDocs = (
+  ownerId: mongoose.Types.ObjectId,
+  academyName: string
+) => [
+  {
+    ownerId,
+    slug: "how-to-create-account-and-enroll",
+    category: "Getting Started",
+    order: 1,
+    title: `How to Create an Account & Enroll at ${academyName}`,
+    summary:
+      "Step-by-step instructions for creating your student account, choosing a course, and starting your first lesson.",
+    status: "published" as const,
+    readingTimeMinutes: 3,
+    sections: [
+      {
+        id: "d1-s1",
+        heading: "Step 1: Create Your Free Student Account",
+        body: `Click the "Sign Up" button at the top right of ${academyName}. Register with your email address or Google account in less than 30 seconds.`,
+      },
+      {
+        id: "d1-s2",
+        heading: "Step 2: Choose a Course & Enroll",
+        body: "Visit the Courses page, inspect the curriculum and free preview lessons, then click Enroll & Pay Now to unlock full access immediately.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "payment-methods-and-instant-invoice-guide",
+    category: "Enrollment & Payments",
+    order: 2,
+    title: "Payment Methods, Instant Access & Invoice Guide",
+    summary:
+      "Learn how local Bangladeshi payment methods (bKash, Nagad, Rocket, Cards) work and where to download your official PDF invoice.",
+    status: "published" as const,
+    readingTimeMinutes: 3,
+    sections: [
+      {
+        id: "d2-s1",
+        heading: "Supported Payment Methods",
+        body: "All enrollments are verified automatically on the server via SSLCommerz and EPS—supporting bKash, Nagad, Rocket, Visa, Mastercard, and local bank cards.",
+      },
+      {
+        id: "d2-s2",
+        heading: "Automatic Email & PDF Invoice",
+        body: "Right after payment confirmation, your course unlocks instantly in your Student Portal and a copy of your payment invoice is emailed to your registered address.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "student-portal-ai-tutor-and-certificates",
+    category: "Student Guide",
+    order: 3,
+    title: "Student Portal, AI Study Tutor & Certificate Verification",
+    summary:
+      "Make the most of your learning dashboard, 24/7 AI Study Tutor, course announcements, and downloadable completion certificates.",
+    status: "published" as const,
+    readingTimeMinutes: 4,
+    sections: [
+      {
+        id: "d3-s1",
+        heading: "Using the 24/7 AI Study Tutor",
+        body: `Inside your Student Portal, open the AI Study Tutor widget anytime to ask subject questions in Bangla or English—answers are tailored to ${academyName}'s syllabus.`,
+      },
+      {
+        id: "d3-s2",
+        heading: "Downloading Your Verified Certificate",
+        body: "Once you mark all lessons complete in an enrolled course, navigate to the Certificates tab in your Student Portal to download your official PDF certificate.",
+      },
+    ],
+  },
+];
+
+export const seedStarterDocs = async (
+  ownerId: mongoose.Types.ObjectId,
+  force = false
+) => {
+  const settings = await getRawSiteSettings(ownerId);
+  const existingCount = await TenantDocArticle.countDocuments({ ownerId });
+
+  if (!force && (settings.starterDocsSeeded || existingCount > 0)) {
+    return { seeded: 0, skipped: true };
+  }
+
+  const owner = await User.findById(ownerId).select("name academyName").lean();
+  const academyName =
+    settings.siteName || owner?.academyName || owner?.name || "Our Academy";
+
+  const starters = buildStarterDocs(ownerId, academyName);
+  let inserted = 0;
+  for (const doc of starters) {
+    const exists = await TenantDocArticle.exists({ ownerId, slug: doc.slug });
+    if (!exists) {
+      await TenantDocArticle.create(doc);
+      inserted += 1;
+    }
+  }
+
+  await TenantSiteSetting.updateOne(
+    { ownerId },
+    { $set: { starterDocsSeeded: true } }
+  );
+
+  return { seeded: inserted, skipped: false };
+};
+
 export const listOwnerDocs = async (ownerId: mongoose.Types.ObjectId) => {
+  await seedStarterDocs(ownerId, false);
   return TenantDocArticle.find({ ownerId })
     .sort({ category: 1, order: 1, updatedAt: -1 })
     .lean();
@@ -1163,6 +1272,8 @@ export const getPublicDocList = async (params: {
 }) => {
   const owner = await resolvePublicTenantOwner(params);
   const ownerId = new mongoose.Types.ObjectId(owner._id);
+
+  await seedStarterDocs(ownerId, false);
 
   const [settings, docs] = await Promise.all([
     getOrCreateSiteSettings(ownerId),

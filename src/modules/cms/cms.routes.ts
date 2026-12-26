@@ -70,6 +70,7 @@ router.patch(
 router.delete("/manage/blogs/:id", cmsController.deleteBlogPost);
 
 router.get("/manage/docs", cmsController.listDocs);
+router.post("/manage/docs/seed-starter", cmsController.seedStarterDocs);
 router.post(
   "/manage/docs",
   validateRequest(upsertDocArticleSchema),

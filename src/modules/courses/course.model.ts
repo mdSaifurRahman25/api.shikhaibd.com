@@ -38,6 +38,7 @@ export interface ICourse extends Document {
   thumbnail: string;
   modules: ICourseModule[];
   isPublished: boolean;
+  targetAudience?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -77,6 +78,7 @@ const courseSchema = new Schema<ICourse>(
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String, required: true, trim: true },
+    targetAudience: { type: [String], default: [] },
     category: { type: String, required: true, trim: true, index: true },
     level: {
       type: String,

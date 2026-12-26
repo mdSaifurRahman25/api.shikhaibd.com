@@ -45,6 +45,7 @@ export interface ITenantSiteSetting extends Document {
   blogCategories: string[];
   docCategories: string[];
   starterBlogsSeeded?: boolean;
+  starterDocsSeeded?: boolean;
   smtpConfig?: {
     enabled: boolean;
     host?: string;
@@ -190,6 +191,7 @@ const tenantSiteSettingSchema = new Schema<ITenantSiteSetting>(
       default: ["Getting Started", "Enrollment & Payments", "Student Guide"],
     },
     starterBlogsSeeded: { type: Boolean, default: false },
+    starterDocsSeeded: { type: Boolean, default: false },
     smtpConfig: {
       enabled: { type: Boolean, default: false },
       host: { type: String, trim: true, default: "" },

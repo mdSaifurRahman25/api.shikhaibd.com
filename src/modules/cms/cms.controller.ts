@@ -89,6 +89,19 @@ export const deleteDoc = asyncHandler(async (req: Request, res: Response) => {
   sendResponse(res, { message: "Doc article deleted" });
 });
 
+export const seedStarterDocs = asyncHandler(async (req: Request, res: Response) => {
+  const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
+  const result = await cmsService.seedStarterDocs(ownerId, true);
+  sendResponse(res, {
+    statusCode: 201,
+    message:
+      result.seeded > 0
+        ? `${result.seeded} starter documentation guides added!`
+        : "Starter docs already exist.",
+    data: result,
+  });
+});
+
 export const listPages = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
   const pages = await cmsService.listOwnerPages(ownerId);
