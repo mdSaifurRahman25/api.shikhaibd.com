@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import type { NextFunction, Request, Response } from "express";
@@ -13,14 +12,6 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
 import { sendResponse } from "../../utils/apiResponse.js";
 
-const MEDIA_DIR = path.resolve(process.cwd(), "storage", "cms-media");
-
-const ensureMediaDir = () => {
-  if (!fs.existsSync(MEDIA_DIR)) {
-    fs.mkdirSync(MEDIA_DIR, { recursive: true });
-  }
-};
-
 const isR2Configured = (): boolean =>
   Boolean(
     env.R2_ACCOUNT_ID &&
@@ -30,8 +21,13 @@ const isR2Configured = (): boolean =>
   );
 
 let r2Client: S3Client | null = null;
-const getR2Client = (): S3Client | null => {
-  if (!isR2Configured()) return null;
+const getR2Client = (): S3Client => {
+  if (!isR2Configured()) {
+    throw new AppError(
+      "ShikhaiBD cloud media storage is not configured on this server",
+      503
+    );
+  }
   if (!r2Client) {
     r2Client = new S3Client({
       region: "auto",
@@ -99,48 +95,29 @@ export const uploadFirstPartyMedia = async (
     const stem = sanitizeStem(file.originalname || "asset");
     const suffix = crypto.randomBytes(4).toString("hex");
     const filename = `${stem}-${suffix}${ext}`;
+    const objectKey = `cms-media/${filename}`;
 
     const client = getR2Client();
-    if (client) {
-      const objectKey = `cms-media/${filename}`;
-      await client.send(
-        new PutObjectCommand({
-          Bucket: env.R2_BUCKET_NAME,
-          Key: objectKey,
-          Body: file.buffer,
-          ContentType: file.mimetype,
-          CacheControl: "public, max-age=31536000, immutable",
-        })
-      );
+    await client.send(
+      new PutObjectCommand({
+        Bucket: env.R2_BUCKET_NAME,
+        Key: objectKey,
+        Body: file.buffer,
+        ContentType: file.mimetype,
+        CacheControl: "public, max-age=31536000, immutable",
+      })
+    );
 
-      const url = env.R2_PUBLIC_URL
-        ? `${env.R2_PUBLIC_URL}/${objectKey}`
-        : `/media/${filename}`;
-
-      return sendResponse(res, {
-        statusCode: 201,
-        message: "Image uploaded to ShikhaiBD cloud media storage",
-        data: {
-          filename,
-          url,
-          size: file.size,
-          mimeType: file.mimetype,
-        },
-      });
-    }
-
-    // Automatic local disk fallback when object storage is not yet configured
-    ensureMediaDir();
-    const targetPath = path.join(MEDIA_DIR, filename);
-    fs.writeFileSync(targetPath, file.buffer);
+    const url = env.R2_PUBLIC_URL
+      ? `${env.R2_PUBLIC_URL}/${objectKey}`
+      : `/media/${filename}`;
 
     return sendResponse(res, {
       statusCode: 201,
-      message: "Image uploaded to first-party storage",
+      message: "Image uploaded to ShikhaiBD cloud media storage",
       data: {
         filename,
-        /** First-party relative URL served directly on the tenant's own domain (/media/...) */
-        url: `/media/${filename}`,
+        url,
         size: file.size,
         mimeType: file.mimetype,
       },
@@ -157,42 +134,30 @@ export const serveFirstPartyMedia = async (req: Request, res: Response) => {
     return;
   }
 
-  // 1. Check local disk first (fast path for legacy / local files)
-  const filePath = path.join(MEDIA_DIR, rawName);
-  if (fs.existsSync(filePath)) {
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    res.sendFile(filePath);
-    return;
-  }
-
-  // 2. Stream from R2 object storage when configured
-  const client = getR2Client();
-  if (client) {
-    try {
-      const obj = await client.send(
-        new GetObjectCommand({
-          Bucket: env.R2_BUCKET_NAME,
-          Key: `cms-media/${rawName}`,
-        })
-      );
-      if (obj.Body) {
-        if (obj.ContentType) {
-          res.setHeader("Content-Type", obj.ContentType);
-        }
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-        if (obj.Body instanceof Readable) {
-          obj.Body.pipe(res);
-          return;
-        }
-        const bytes = await obj.Body.transformToByteArray();
-        res.send(Buffer.from(bytes));
+  try {
+    const client = getR2Client();
+    const obj = await client.send(
+      new GetObjectCommand({
+        Bucket: env.R2_BUCKET_NAME,
+        Key: `cms-media/${rawName}`,
+      })
+    );
+    if (obj.Body) {
+      if (obj.ContentType) {
+        res.setHeader("Content-Type", obj.ContentType);
+      }
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      if (obj.Body instanceof Readable) {
+        obj.Body.pipe(res);
         return;
       }
-    } catch {
-      // Fall through to 404
+      const bytes = await obj.Body.transformToByteArray();
+      res.send(Buffer.from(bytes));
+      return;
     }
+  } catch {
+    // Fall through to 404
   }
 
   res.status(404).send("Not found");
