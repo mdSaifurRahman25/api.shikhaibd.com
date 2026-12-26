@@ -1,7 +1,9 @@
 import mongoose, { Schema, type Document, type Types } from "mongoose";
 import type {
+  HomepageBlockItem,
   HomepageHeroConfig,
   HomepageSectionsConfig,
+  HomepageSidebarConfig,
   NavLinkItem,
   TenantTemplateId,
   ThemeOverridesConfig,
@@ -17,6 +19,8 @@ export interface ITenantSiteSetting extends Document {
   faviconUrl: string;
   hero: HomepageHeroConfig;
   sections: HomepageSectionsConfig;
+  homepageBlocks: HomepageBlockItem[];
+  sidebarConfig: HomepageSidebarConfig;
   headerNavLinks: NavLinkItem[];
   footerDescription: string;
   footerCopyright: string;
@@ -118,6 +122,18 @@ const tenantSiteSettingSchema = new Schema<ITenantSiteSetting>(
       showBlog: { type: Boolean, default: true },
       showFaq: { type: Boolean, default: true },
       showCta: { type: Boolean, default: true },
+    },
+    homepageBlocks: {
+      type: Schema.Types.Mixed,
+      default: [],
+    },
+    sidebarConfig: {
+      enabled: { type: Boolean, default: false },
+      position: { type: String, enum: ["left", "right"], default: "right" },
+      showNoticeBoard: { type: Boolean, default: true },
+      showRecentPosts: { type: Boolean, default: true },
+      showQuickContact: { type: Boolean, default: true },
+      notices: { type: Schema.Types.Mixed, default: [] },
     },
     headerNavLinks: {
       type: [navLinkSchema],

@@ -3,6 +3,11 @@ import { verifyModerator, verifyToken } from "../../middlewares/auth.middleware.
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as cmsController from "./cms.controller.js";
 import {
+  cmsMediaUpload,
+  serveFirstPartyMedia,
+  uploadFirstPartyMedia,
+} from "./cms.media.js";
+import {
   createRedirectSchema,
   replyLeadSchema,
   submitPublicLeadSchema,
@@ -26,6 +31,7 @@ router.get("/public/docs", cmsController.getPublicDocs);
 router.get("/public/docs/:slug", cmsController.getPublicDocBySlug);
 router.get("/public/pages/:slug", cmsController.getPublicPageBySlug);
 router.get("/public/sitemap", cmsController.getPublicSitemap);
+router.get("/media/:filename", serveFirstPartyMedia);
 router.post(
   "/public/leads",
   validateRequest(submitPublicLeadSchema),
@@ -110,5 +116,10 @@ router.post(
 router.delete("/manage/leads/:id", cmsController.deleteLead);
 
 router.post("/manage/indexnow", cmsController.triggerIndexNow);
+router.post(
+  "/manage/media",
+  cmsMediaUpload.single("file"),
+  uploadFirstPartyMedia
+);
 
 export default router;

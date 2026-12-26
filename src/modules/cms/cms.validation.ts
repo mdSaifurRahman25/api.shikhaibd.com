@@ -51,6 +51,26 @@ export const updateSiteSettingsSchema = z.object({
         showCta: z.boolean().optional(),
       })
       .optional(),
+    homepageBlocks: z.array(z.any()).max(30).optional(),
+    sidebarConfig: z
+      .object({
+        enabled: z.boolean().optional(),
+        position: z.enum(["left", "right"]).optional(),
+        showNoticeBoard: z.boolean().optional(),
+        showRecentPosts: z.boolean().optional(),
+        showQuickContact: z.boolean().optional(),
+        notices: z
+          .array(
+            z.object({
+              title: z.string().trim().min(1).max(200),
+              date: z.string().trim().max(40).optional(),
+              href: z.string().trim().max(300).optional(),
+            })
+          )
+          .max(20)
+          .optional(),
+      })
+      .optional(),
     headerNavLinks: z.array(navLinkSchema).max(10).optional(),
     footerDescription: z.string().trim().max(500).optional(),
     footerCopyright: z.string().trim().max(160).optional(),
