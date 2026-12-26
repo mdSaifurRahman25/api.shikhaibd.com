@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { getPlanLimits } from "../../config/planLimits.js";
 import { User } from "./user.model.js";
 import { Course } from "../courses/course.model.js";
 import { seedNewAcademyStarterKit } from "../cms/cms.service.js";
@@ -536,6 +537,23 @@ export const createMyTeamMember = async (
       "Please set up your Academy Name and Subdomain before adding team members.",
       400
     );
+  }
+
+  // Enforce SaaS plan staff seat limit (platform admins bypass)
+  if (owner.role !== "admin") {
+    const limits = getPlanLimits(owner.subscriptionPlan);
+    const currentStaffCount = await User.countDocuments({
+      tenantInstructorId: owner._id,
+      role: { $in: ["instructor", "moderator", "support"] },
+    });
+    if (currentStaffCount >= limits.maxStaffSeats) {
+      throw new AppError(
+        limits.maxStaffSeats === 0
+          ? `Team & staff seats are not included on the ${limits.label} plan. Upgrade to Growth or Scale to add teachers & moderators.`
+          : `Your ${limits.label} plan allows up to ${limits.maxStaffSeats} team staff members. Please upgrade to add more.`,
+        403
+      );
+    }
   }
 
   const normalizedEmail = payload.email.toLowerCase().trim();

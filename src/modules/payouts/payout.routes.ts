@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { verifyRole, verifyToken } from "../../middlewares/auth.middleware.js";
+import {
+  verifyAcademyOwner,
+  verifyRole,
+  verifyToken,
+} from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as payoutController from "./payout.controller.js";
 
@@ -20,7 +24,7 @@ const router = Router();
 router.get(
   "/my",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   payoutController.handleGetMyPayouts
 );
 

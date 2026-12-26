@@ -2,7 +2,22 @@ import type { Request, Response } from "express";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { sendResponse } from "../../utils/apiResponse.js";
 import { AppError } from "../../utils/AppError.js";
+import { getPlanLimits } from "../../config/planLimits.js";
+import { User } from "../users/user.model.js";
 import * as uploadService from "./upload.service.js";
+
+const assertDirectVideoUploadAllowed = async (req: Request): Promise<void> => {
+  if (!req.user || req.user.role === "admin") return;
+  const ownerId = req.user.tenantInstructorId || req.user.id;
+  const owner = await User.findById(ownerId).select("subscriptionPlan").lean();
+  const limits = getPlanLimits(owner?.subscriptionPlan);
+  if (!limits.allowDirectVideoUpload) {
+    throw new AppError(
+      `Direct anti-piracy video upload is not included on the ${limits.label} plan. Use YouTube/Vimeo embed or upgrade to Starter, Growth, or Scale.`,
+      403
+    );
+  }
+};
 
 const ALLOWED_FOLDERS = new Set([
   "thumbnails",
@@ -39,6 +54,7 @@ export const handleUploadImage = asyncHandler(
 
 export const handleInitBunnyVideo = asyncHandler(
   async (req: Request, res: Response) => {
+    await assertDirectVideoUploadAllowed(req);
     const title = String(req.body?.title || "ShikhaiBD Lesson Video");
     const result = await uploadService.initBunnyStreamUpload(title);
 
@@ -52,6 +68,7 @@ export const handleInitBunnyVideo = asyncHandler(
 
 export const handleUploadVideo = asyncHandler(
   async (req: Request, res: Response) => {
+    await assertDirectVideoUploadAllowed(req);
     if (!req.file || !req.file.buffer) {
       throw new AppError("Please select a video file to upload", 400);
     }

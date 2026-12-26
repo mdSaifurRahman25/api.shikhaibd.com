@@ -13,41 +13,60 @@ interface AuthActor {
   tenantInstructorId?: string;
 }
 
+const assertValidObjectId = (id: string, label = "ID"): void => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new AppError(`Invalid ${label}`, 400);
+  }
+};
+
 const resolveManagerOwnerId = async (
   actor: AuthActor
 ): Promise<mongoose.Types.ObjectId> => {
-  if (actor.role === "instructor" || actor.role === "admin") {
-    return new mongoose.Types.ObjectId(actor.id);
+  // Always check tenantInstructorId FIRST so Academy Staff Teachers
+  // (who also have role="instructor") resolve to their Academy Owner's workspace!
+  if (actor.tenantInstructorId && mongoose.Types.ObjectId.isValid(actor.tenantInstructorId)) {
+    return new mongoose.Types.ObjectId(actor.tenantInstructorId);
   }
   const user = await User.findById(actor.id)
-    .select("tenantInstructorId")
+    .select("tenantInstructorId role")
     .lean();
   if (user?.tenantInstructorId) {
     return new mongoose.Types.ObjectId(user.tenantInstructorId);
   }
+  if (actor.role === "instructor" || actor.role === "admin") {
+    return new mongoose.Types.ObjectId(actor.id);
+  }
   throw new AppError("Unable to resolve academy workspace for this staff account", 403);
 };
 
-const resolveStudentOwnerIds = async (
+const resolveStudentContext = async (
   studentId: string
-): Promise<mongoose.Types.ObjectId[]> => {
+): Promise<{
+  ownerIds: mongoose.Types.ObjectId[];
+  enrolledCourseIds: Set<string>;
+}> => {
   const user = await User.findById(studentId)
     .select("tenantInstructorId")
     .lean();
-  const ids = new Set<string>();
+  const ownerIdSet = new Set<string>();
+  const enrolledCourseIds = new Set<string>();
   if (user?.tenantInstructorId) {
-    ids.add(String(user.tenantInstructorId));
+    ownerIdSet.add(String(user.tenantInstructorId));
   }
   const enrollments = await Enrollment.find({
     studentId,
     status: { $in: ["Paid", "Approved", "Completed"] },
   })
-    .select("instructorId")
+    .select("instructorId courseId")
     .lean();
   for (const enr of enrollments) {
-    if (enr.instructorId) ids.add(String(enr.instructorId));
+    if (enr.instructorId) ownerIdSet.add(String(enr.instructorId));
+    if (enr.courseId) enrolledCourseIds.add(String(enr.courseId));
   }
-  return Array.from(ids).map((id) => new mongoose.Types.ObjectId(id));
+  return {
+    ownerIds: Array.from(ownerIdSet).map((id) => new mongoose.Types.ObjectId(id)),
+    enrolledCourseIds,
+  };
 };
 
 const shuffleArray = <T>(items: T[]): T[] => {
@@ -262,11 +281,46 @@ export const updateManagerExam = async (
   examId: string,
   payload: Record<string, unknown>
 ) => {
+  assertValidObjectId(examId, "exam ID");
   const ownerId = await resolveManagerOwnerId(actor);
   const next = { ...payload };
+
+  // Validate courseId ownership if provided
   if (next.courseId === "") {
     delete next.courseId;
+  } else if (typeof next.courseId === "string" && next.courseId.trim()) {
+    assertValidObjectId(next.courseId, "courseId");
+    const course = await Course.findOne({
+      _id: next.courseId,
+      instructorId: ownerId,
+    })
+      .select("_id")
+      .lean();
+    if (!course) {
+      throw new AppError("Selected course does not belong to your academy", 404);
+    }
+    next.courseId = new mongoose.Types.ObjectId(course._id);
   }
+
+  // Validate question correctOptionIndex bounds if questions are being updated
+  if (Array.isArray(next.questions)) {
+    for (const q of next.questions as IExamQuestion[]) {
+      if (
+        !Array.isArray(q.options) ||
+        q.correctOptionIndex < 0 ||
+        q.correctOptionIndex >= q.options.length
+      ) {
+        throw new AppError(
+          `Invalid correctOptionIndex for question "${String(q.question || "").slice(0, 40)}"`,
+          400
+        );
+      }
+    }
+  }
+
+  // Never allow client payload to override tenant ownership
+  delete next.ownerId;
+  delete next.createdBy;
 
   const updated = await Exam.findOneAndUpdate(
     { _id: examId, ownerId },
@@ -281,6 +335,7 @@ export const updateManagerExam = async (
 };
 
 export const deleteManagerExam = async (actor: AuthActor, examId: string) => {
+  assertValidObjectId(examId, "exam ID");
   const ownerId = await resolveManagerOwnerId(actor);
   const deleted = await Exam.findOneAndDelete({ _id: examId, ownerId }).lean();
   if (!deleted) {
@@ -293,8 +348,10 @@ export const deleteManagerExam = async (actor: AuthActor, examId: string) => {
 export const getExamLeaderboard = async (
   examId: string,
   ownerId: mongoose.Types.ObjectId,
-  limit = 25
+  limit = 25,
+  includePrivateFields = false
 ) => {
+  assertValidObjectId(examId, "exam ID");
   // Best submitted attempt per student (highest netScore, fastest timeTakenSeconds)
   const rows = await ExamAttempt.aggregate<{
     _id: mongoose.Types.ObjectId;
@@ -362,14 +419,18 @@ export const getExamLeaderboard = async (
     rank: idx + 1,
     studentId: String(row._id),
     studentName: row.studentName,
-    studentEmail: row.studentEmail,
+    ...(includePrivateFields
+      ? {
+          studentEmail: row.studentEmail,
+          tabSwitchCount: row.tabSwitchCount,
+        }
+      : {}),
     netScore: row.bestNetScore,
     maxPossibleScore: row.maxPossibleScore,
     percentage: row.bestPercentage,
     timeTakenSeconds: row.timeTakenSeconds,
     correctCount: row.correctCount,
     wrongCount: row.wrongCount,
-    tabSwitchCount: row.tabSwitchCount,
     submittedAt: row.submittedAt,
   }));
 };
@@ -378,6 +439,7 @@ export const getManagerExamLeaderboard = async (
   actor: AuthActor,
   examId: string
 ) => {
+  assertValidObjectId(examId, "exam ID");
   const ownerId = await resolveManagerOwnerId(actor);
   const exam = await Exam.findOne({ _id: examId, ownerId })
     .select("title mode durationMinutes marksPerQuestion negativeMarking")
@@ -385,7 +447,7 @@ export const getManagerExamLeaderboard = async (
   if (!exam) {
     throw new AppError("Exam not found in your academy", 404);
   }
-  const leaderboard = await getExamLeaderboard(examId, ownerId, 50);
+  const leaderboard = await getExamLeaderboard(examId, ownerId, 50, true);
   return { exam, leaderboard };
 };
 
@@ -397,7 +459,7 @@ export const listStudentExams = async (
   studentId: string,
   filters?: { mode?: ExamMode; courseId?: string }
 ) => {
-  const ownerIds = await resolveStudentOwnerIds(studentId);
+  const { ownerIds, enrolledCourseIds } = await resolveStudentContext(studentId);
   if (ownerIds.length === 0) return [];
 
   const query: Record<string, unknown> = {
@@ -409,11 +471,23 @@ export const listStudentExams = async (
     query.courseId = new mongoose.Types.ObjectId(filters.courseId);
   }
 
-  const exams = await Exam.find(query)
+  const rawExams = await Exam.find(query)
     .select("-questions.correctOptionIndex -questions.explanation")
     .populate("courseId", "title slug")
     .sort({ createdAt: -1 })
     .lean();
+
+  // Enforce paid-course enrollment lock for course-attached module quizzes
+  const exams = rawExams.filter((e) => {
+    if (e.mode === "module_quiz" && e.courseId) {
+      const cid =
+        typeof e.courseId === "object" && "_id" in e.courseId
+          ? String(e.courseId._id)
+          : String(e.courseId);
+      return enrolledCourseIds.has(cid);
+    }
+    return true;
+  });
 
   const examIds = exams.map((e) => e._id);
   const myAttempts = await ExamAttempt.find({
@@ -473,7 +547,8 @@ export const startStudentExamAttempt = async (
   studentId: string,
   examId: string
 ) => {
-  const ownerIds = await resolveStudentOwnerIds(studentId);
+  assertValidObjectId(examId, "exam ID");
+  const { ownerIds, enrolledCourseIds } = await resolveStudentContext(studentId);
   const exam = await Exam.findOne({
     _id: examId,
     ownerId: { $in: ownerIds },
@@ -482,6 +557,17 @@ export const startStudentExamAttempt = async (
 
   if (!exam) {
     throw new AppError("Exam not found or not accessible in your academy", 404);
+  }
+
+  if (
+    exam.mode === "module_quiz" &&
+    exam.courseId &&
+    !enrolledCourseIds.has(String(exam.courseId))
+  ) {
+    throw new AppError(
+      "Enroll in this course to unlock its module quizzes",
+      403
+    );
   }
 
   if (exam.maxAttempts > 0) {
@@ -562,7 +648,11 @@ export const submitStudentExamAttempt = async (
     autoSubmitted?: boolean;
   }
 ) => {
-  const ownerIds = await resolveStudentOwnerIds(studentId);
+  assertValidObjectId(examId, "exam ID");
+  if (payload.attemptId) {
+    assertValidObjectId(payload.attemptId, "attemptId");
+  }
+  const { ownerIds, enrolledCourseIds } = await resolveStudentContext(studentId);
   const exam = await Exam.findOne({
     _id: examId,
     ownerId: { $in: ownerIds },
@@ -571,6 +661,13 @@ export const submitStudentExamAttempt = async (
 
   if (!exam) {
     throw new AppError("Exam not found", 404);
+  }
+  if (
+    exam.mode === "module_quiz" &&
+    exam.courseId &&
+    !enrolledCourseIds.has(String(exam.courseId))
+  ) {
+    throw new AppError("Enroll in this course to submit its module quizzes", 403);
   }
 
   const attempt = payload.attemptId
@@ -644,10 +741,21 @@ export const submitStudentExamAttempt = async (
       : 0;
 
   const submittedAt = new Date();
-  const timeTakenSeconds = Math.max(
+  const rawElapsedSeconds = Math.max(
     1,
     Math.floor((submittedAt.getTime() - attempt.startedAt.getTime()) / 1000)
   );
+
+  // Server-side anti-cheat time-limit enforcement (60s network grace window)
+  const maxAllowedSeconds =
+    exam.durationMinutes > 0 ? exam.durationMinutes * 60 : 0;
+  const exceededGrace =
+    maxAllowedSeconds > 0 && rawElapsedSeconds > maxAllowedSeconds + 60;
+  const timeTakenSeconds =
+    maxAllowedSeconds > 0
+      ? Math.min(rawElapsedSeconds, maxAllowedSeconds)
+      : rawElapsedSeconds;
+  const effectiveAutoSubmitted = Boolean(payload.autoSubmitted) || exceededGrace;
 
   const aiFeedback = await generateAiExamFeedback({
     examTitle: exam.title,
@@ -675,13 +783,13 @@ export const submitStudentExamAttempt = async (
   attempt.maxPossibleScore = maxPossibleScore;
   attempt.percentage = percentage;
   attempt.tabSwitchCount = payload.tabSwitchCount || 0;
-  attempt.autoSubmitted = Boolean(payload.autoSubmitted);
+  attempt.autoSubmitted = effectiveAutoSubmitted;
   attempt.aiFeedback = aiFeedback;
   await attempt.save();
 
   const leaderboard =
     exam.mode === "model_test"
-      ? await getExamLeaderboard(String(exam._id), exam.ownerId, 20)
+      ? await getExamLeaderboard(String(exam._id), exam.ownerId, 20, false)
       : [];
   const myRankRow = leaderboard.find((r) => r.studentId === studentId);
 
@@ -713,7 +821,8 @@ export const getStudentExamLeaderboard = async (
   studentId: string,
   examId: string
 ) => {
-  const ownerIds = await resolveStudentOwnerIds(studentId);
+  assertValidObjectId(examId, "exam ID");
+  const { ownerIds } = await resolveStudentContext(studentId);
   const exam = await Exam.findOne({
     _id: examId,
     ownerId: { $in: ownerIds },
@@ -724,6 +833,11 @@ export const getStudentExamLeaderboard = async (
   if (!exam) {
     throw new AppError("Exam not found", 404);
   }
-  const leaderboard = await getExamLeaderboard(String(exam._id), exam.ownerId, 25);
+  const leaderboard = await getExamLeaderboard(
+    String(exam._id),
+    exam.ownerId,
+    25,
+    false
+  );
   return { exam: { _id: String(exam._id), title: exam.title, mode: exam.mode }, leaderboard };
 };

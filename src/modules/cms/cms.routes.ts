@@ -1,6 +1,10 @@
 import { type NextFunction, type Request, type Response, Router } from "express";
 import { incrementDistributedRateLimit } from "../../config/redis.js";
-import { verifyModerator, verifyToken } from "../../middlewares/auth.middleware.js";
+import {
+  verifyAcademyOwner,
+  verifyModerator,
+  verifyToken,
+} from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as cmsController from "./cms.controller.js";
 import {
@@ -110,11 +114,13 @@ router.use("/manage", verifyToken, verifyModerator);
 router.get("/manage/settings", cmsController.getSiteSettings);
 router.patch(
   "/manage/settings",
+  verifyAcademyOwner,
   validateRequest(updateSiteSettingsSchema),
   cmsController.updateSiteSettings
 );
 router.post(
   "/manage/settings/test-smtp",
+  verifyAcademyOwner,
   validateRequest(testSmtpSchema),
   cmsController.testSmtpEmail
 );

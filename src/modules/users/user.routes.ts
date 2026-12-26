@@ -1,6 +1,10 @@
 import { Router } from "express";
 import * as userController from "./user.controller.js";
-import { verifyToken, verifyRole } from "../../middlewares/auth.middleware.js";
+import {
+  verifyAcademyOwner,
+  verifyRole,
+  verifyToken,
+} from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import {
   changeMyPasswordSchema,
@@ -38,7 +42,7 @@ router.patch(
 router.patch(
   "/me/academy",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   validateRequest(updateMyAcademySchema),
   userController.handleUpdateMyAcademy
 );
@@ -47,27 +51,27 @@ router.patch(
 router.get(
   "/me/team",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   userController.handleListMyTeam
 );
 router.post(
   "/me/team",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   validateRequest(createTeamMemberSchema),
   userController.handleCreateMyTeamMember
 );
 router.patch(
   "/me/team/:memberId",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   validateRequest(updateTeamMemberSchema),
   userController.handleUpdateMyTeamMember
 );
 router.delete(
   "/me/team/:memberId",
   verifyToken,
-  verifyRole("instructor", "admin"),
+  verifyAcademyOwner,
   userController.handleDeleteMyTeamMember
 );
 

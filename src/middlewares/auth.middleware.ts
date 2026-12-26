@@ -79,3 +79,35 @@ export const verifyInstructor = verifyRole("instructor", "admin");
 export const verifyStudent = verifyRole("student", "admin");
 export const verifyModerator = verifyRole("moderator", "instructor", "admin");
 export const verifySupport = verifyRole("support", "admin");
+
+/**
+ * Strictly allows only the primary Academy Owner (instructor without a parent
+ * `tenantInstructorId`) or a platform Super Admin. Prevents academy staff
+ * teachers/moderators from modifying owner-only settings, team, payouts, or SMTP.
+ */
+export const verifyAcademyOwner: RequestHandler = (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void => {
+  if (!req.user) {
+    next(new AppError("Authentication required", 401));
+    return;
+  }
+
+  const isOwner =
+    req.user.role === "admin" ||
+    (req.user.role === "instructor" && !req.user.tenantInstructorId);
+
+  if (!isOwner) {
+    next(
+      new AppError(
+        "Access denied. Only the Academy Owner can perform this action.",
+        403
+      )
+    );
+    return;
+  }
+
+  next();
+};

@@ -1,4 +1,5 @@
 import type { SortOrder } from "mongoose";
+import { getPlanLimits } from "../../config/planLimits.js";
 import { Course, type ICourse, type ICourseModule } from "./course.model.js";
 import { LessonComment } from "./lessonComment.model.js";
 import { Enrollment } from "../enrollments/enrollment.model.js";
@@ -251,7 +252,7 @@ export const createCourse = async (
 ) => {
   const ownerId = actor.tenantInstructorId || actor.id;
   const owner = await User.findById(ownerId)
-    .select("academyName academySlug role")
+    .select("academyName academySlug role subscriptionPlan")
     .lean();
 
   if (actor.role !== "admin" && (!owner?.academyName || !owner?.academySlug)) {
@@ -259,6 +260,22 @@ export const createCourse = async (
       "Please set up your Academy Name and Subdomain in Academy & Domain settings before creating a course.",
       400
     );
+  }
+
+  // Enforce SaaS plan course quota (admin bypasses for platform demos/management)
+  if (actor.role !== "admin") {
+    const limits = getPlanLimits(owner?.subscriptionPlan);
+    if (limits.maxCourses !== null) {
+      const existingCount = await Course.countDocuments({
+        instructorId: ownerId,
+      });
+      if (existingCount >= limits.maxCourses) {
+        throw new AppError(
+          `Your ${limits.label} plan allows up to ${limits.maxCourses} course${limits.maxCourses === 1 ? "" : "s"}. Please upgrade your plan to publish more courses.`,
+          403
+        );
+      }
+    }
   }
 
   const baseSlug = slugify(payload.title || "course") || "course";
