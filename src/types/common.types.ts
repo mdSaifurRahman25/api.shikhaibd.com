@@ -7,6 +7,7 @@ export type UserRole =
 
 export type SubscriptionPlan =
   | "free"
+  | "exam_pro"
   | "starter"
   | "essential"
   | "complete"

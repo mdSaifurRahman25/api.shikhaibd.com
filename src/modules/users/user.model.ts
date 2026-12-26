@@ -274,7 +274,7 @@ const userSchema = new Schema<IUser>(
     // SaaS Subscription fields
     subscriptionPlan: {
       type: String,
-      enum: ["free", "starter", "essential", "complete", "growth", "scale"],
+      enum: ["free", "exam_pro", "starter", "essential", "complete", "growth", "scale"],
       default: "free",
     },
     subscriptionStatus: {

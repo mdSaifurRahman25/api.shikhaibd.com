@@ -7,6 +7,7 @@ export type PaidSubscriptionPlan = Exclude<SubscriptionPlan, "free">;
  * Never trust client-submitted prices during checkout.
  */
 export const SAAS_PLAN_PRICES_BDT: Record<PaidSubscriptionPlan, number> = {
+  exam_pro: 990,
   starter: 1990,
   essential: 1990,
   complete: 3990,

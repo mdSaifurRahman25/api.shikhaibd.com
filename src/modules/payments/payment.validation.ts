@@ -11,7 +11,7 @@ export const initSslCommerzSchema = z.object({
         .regex(/^[0-9a-fA-F]{24}$/, "Invalid course ID")
         .optional(),
       subscriptionPlan: z
-        .enum(["starter", "essential", "complete", "growth", "scale"])
+        .enum(["exam_pro", "starter", "essential", "complete", "growth", "scale"])
         .optional(),
       customerPhone: z
         .string()
