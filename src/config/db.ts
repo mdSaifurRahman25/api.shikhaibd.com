@@ -2,8 +2,16 @@ import mongoose from "mongoose";
 import { env } from "./env.js";
 
 export const connectDB = async (uri: string): Promise<void> => {
-  await mongoose.connect(uri, { dbName: env.MONGO_DB_NAME });
-  console.log(`MongoDB connected (db: ${env.MONGO_DB_NAME})`);
+  await mongoose.connect(uri, {
+    dbName: env.MONGO_DB_NAME,
+    maxPoolSize: env.MONGO_MAX_POOL_SIZE,
+    minPoolSize: 5,
+    serverSelectionTimeoutMS: 5000,
+    socketTimeoutMS: 45000,
+  });
+  console.log(
+    `MongoDB connected (db: ${env.MONGO_DB_NAME}, pool: ${env.MONGO_MAX_POOL_SIZE})`
+  );
 
   // Migrate legacy global unique `email_1` index -> compound `{ email: 1, tenantScope: 1 }`
   try {

@@ -108,6 +108,10 @@ const courseSchema = new Schema<ICourse>(
   { timestamps: true }
 );
 
+// Tenant-first compound indexes for multi-tenant catalog & dashboard queries
+courseSchema.index({ instructorId: 1, isPublished: 1, createdAt: -1 });
+courseSchema.index({ academySlug: 1, isPublished: 1, createdAt: -1 });
+
 // Text index for fast server-side search on title & description
 courseSchema.index({ title: "text", description: "text", category: "text" });
 

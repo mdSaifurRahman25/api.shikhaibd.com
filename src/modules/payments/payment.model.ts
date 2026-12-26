@@ -101,4 +101,8 @@ const paymentSchema = new Schema<IPayment>(
   { timestamps: true }
 );
 
+// Tenant-first compound indexes for payout ledgers and student payment history
+paymentSchema.index({ instructorId: 1, status: 1, createdAt: -1 });
+paymentSchema.index({ userId: 1, createdAt: -1 });
+
 export const Payment = model<IPayment>("Payment", paymentSchema);

@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
+import {
+  cacheDeleteKey,
+  cacheGetJson,
+  cacheSetJson,
+} from "../../config/redis.js";
 import { AppError } from "../../utils/AppError.js";
 import { encryptSecret } from "../../utils/crypto.js";
 import { sendEmail } from "../../utils/mailer.js";
@@ -263,6 +268,8 @@ export const updateSiteSettings = async (
     { $set: nextPayload },
     { new: true, runValidators: true }
   ).lean();
+
+  await cacheDeleteKey(`storefront:owner:${ownerId.toString()}`);
 
   return updated
     ? sanitizeSiteSettings(updated as unknown as Record<string, unknown>)
@@ -1404,6 +1411,19 @@ export const getPublicStorefrontBundle = async (params: {
 }) => {
   const owner = await resolvePublicTenantOwner(params);
   const ownerId = new mongoose.Types.ObjectId(owner._id);
+  const cacheKey = `storefront:owner:${ownerId.toString()}`;
+
+  const cached = await cacheGetJson<{
+    academy: typeof owner;
+    settings: unknown;
+    courses: unknown[];
+    recentBlogs: unknown[];
+    docs: unknown[];
+    redirects: unknown[];
+  }>(cacheKey);
+  if (cached) {
+    return cached;
+  }
 
   // Auto-seed starter kit once for brand-new academies
   await Promise.all([
@@ -1437,7 +1457,7 @@ export const getPublicStorefrontBundle = async (params: {
       .lean(),
   ]);
 
-  return {
+  const bundle = {
     academy: owner,
     settings,
     courses,
@@ -1445,6 +1465,9 @@ export const getPublicStorefrontBundle = async (params: {
     docs,
     redirects,
   };
+
+  await cacheSetJson(cacheKey, bundle, 120);
+  return bundle;
 };
 
 export const getPublicBlogList = async (params: {

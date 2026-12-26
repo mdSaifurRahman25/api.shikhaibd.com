@@ -1,4 +1,5 @@
 import { type NextFunction, type Request, type Response, Router } from "express";
+import { incrementDistributedRateLimit } from "../../config/redis.js";
 import { verifyModerator, verifyToken } from "../../middlewares/auth.middleware.js";
 import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as cmsController from "./cms.controller.js";
@@ -27,7 +28,11 @@ const LEAD_RATE_WINDOW_MS = 10 * 60 * 1000;
 const LEAD_RATE_MAX_REQUESTS = 5;
 const leadRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
-const publicLeadRateLimiter = (req: Request, res: Response, next: NextFunction) => {
+const publicLeadRateLimiter = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   const now = Date.now();
   const forwarded = req.headers["x-forwarded-for"];
   const rawIp = Array.isArray(forwarded)
@@ -37,6 +42,23 @@ const publicLeadRateLimiter = (req: Request, res: Response, next: NextFunction) 
       : req.ip || req.socket.remoteAddress || "unknown";
   const clientKey = String(rawIp || "unknown").trim();
 
+  // Prefer distributed Redis rate limit when Redis is configured (multi-replica safe)
+  const distributed = await incrementDistributedRateLimit(
+    `ratelimit:cms:lead:${clientKey}`,
+    Math.ceil(LEAD_RATE_WINDOW_MS / 1000)
+  );
+  if (distributed) {
+    if (distributed.count > LEAD_RATE_MAX_REQUESTS) {
+      res.setHeader("Retry-After", String(distributed.ttlSeconds));
+      return res.status(429).json({
+        success: false,
+        message: "Too many messages submitted. Please wait a few minutes and try again.",
+      });
+    }
+    return next();
+  }
+
+  // Fallback to per-process in-memory bucket when Redis is not configured
   if (leadRateBuckets.size > 1000) {
     for (const [key, entry] of leadRateBuckets.entries()) {
       if (entry.resetAt <= now) leadRateBuckets.delete(key);

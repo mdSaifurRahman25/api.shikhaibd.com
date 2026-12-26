@@ -54,7 +54,9 @@ const enrollmentSchema = new Schema<IEnrollment>(
   { timestamps: true }
 );
 
-// Compound index to speed up double-enrollment checks per (student, course)
+// Compound indexes for double-enrollment checks & tenant student/approval dashboards
 enrollmentSchema.index({ studentId: 1, courseId: 1 });
+enrollmentSchema.index({ instructorId: 1, status: 1, createdAt: -1 });
+enrollmentSchema.index({ courseId: 1, status: 1 });
 
 export const Enrollment = model<IEnrollment>("Enrollment", enrollmentSchema);

@@ -14,6 +14,17 @@ export const env = {
   PORT: Number(process.env.PORT) || 5000,
   MONGO_URI: process.env.MONGO_URI || "",
   MONGO_DB_NAME: process.env.MONGO_DB_NAME || "shikhaibd_app",
+  MONGO_MAX_POOL_SIZE: Number(process.env.MONGO_MAX_POOL_SIZE) || 50,
+
+  // Redis Caching & Distributed Rate Limiting (Optional — graceful fallback if unset)
+  REDIS_URL: process.env.REDIS_URL || "",
+
+  // Cloudflare R2 S3-Compatible First-Party Media Storage (Optional — falls back to local disk)
+  R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID || "",
+  R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || "",
+  R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || "",
+  R2_BUCKET_NAME: process.env.R2_BUCKET_NAME || "",
+  R2_PUBLIC_URL: (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, ""),
 
   // Auth & JWT
   JWT_SECRET: process.env.JWT_SECRET || "dev-change-this-jwt-secret",
