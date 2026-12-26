@@ -46,6 +46,8 @@ export interface ITenantSiteSetting extends Document {
   docCategories: string[];
   starterBlogsSeeded?: boolean;
   starterDocsSeeded?: boolean;
+  starterPagesSeeded?: boolean;
+  starterCoursesSeeded?: boolean;
   smtpConfig?: {
     enabled: boolean;
     host?: string;
@@ -162,10 +164,11 @@ const tenantSiteSettingSchema = new Schema<ITenantSiteSetting>(
     footerResourceLinks: {
       type: [navLinkSchema],
       default: [
-        { label: "Contact", href: "/contact" },
+        { label: "How It Works", href: "/how-it-works" },
         { label: "Privacy Policy", href: "/privacy-policy" },
         { label: "Terms & Conditions", href: "/terms" },
         { label: "Refund Policy", href: "/refund-policy" },
+        { label: "Contact", href: "/contact" },
       ],
     },
     defaultTitle: { type: String, trim: true, default: "" },
@@ -192,6 +195,8 @@ const tenantSiteSettingSchema = new Schema<ITenantSiteSetting>(
     },
     starterBlogsSeeded: { type: Boolean, default: false },
     starterDocsSeeded: { type: Boolean, default: false },
+    starterPagesSeeded: { type: Boolean, default: false },
+    starterCoursesSeeded: { type: Boolean, default: false },
     smtpConfig: {
       enabled: { type: Boolean, default: false },
       host: { type: String, trim: true, default: "" },

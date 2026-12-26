@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { User } from "./user.model.js";
 import { Course } from "../courses/course.model.js";
+import { seedNewAcademyStarterKit } from "../cms/cms.service.js";
 import { AppError } from "../../utils/AppError.js";
 import { encryptSecret } from "../../utils/crypto.js";
 
@@ -349,12 +350,13 @@ export const updateMyAcademy = async (
 
   await user.save();
 
-  // Keep instructor's courses synced with latest academySlug
+  // Keep instructor's courses synced with latest academySlug & auto-seed starter kit once
   if (user.academySlug) {
     await Course.updateMany(
       { instructorId: user._id },
       { $set: { academySlug: user.academySlug } }
     );
+    await seedNewAcademyStarterKit(user._id);
   }
 
   return User.findById(user._id)

@@ -84,6 +84,7 @@ router.patch(
 router.delete("/manage/docs/:id", cmsController.deleteDoc);
 
 router.get("/manage/pages", cmsController.listPages);
+router.post("/manage/pages/seed-starter", cmsController.seedStarterPages);
 router.post(
   "/manage/pages",
   validateRequest(upsertTenantPageSchema),

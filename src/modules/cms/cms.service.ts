@@ -821,7 +821,248 @@ export const deleteOwnerDoc = async (
 // 4. CUSTOM & STANDARD PAGES
 // ---------------------------------------------------------------------------
 
+const buildStarterPages = (
+  ownerId: mongoose.Types.ObjectId,
+  academyName: string,
+  supportEmail: string
+) => [
+  {
+    ownerId,
+    slug: "how-it-works",
+    title: `How ${academyName} Works`,
+    subtitle: "From choosing your course to earning your verified certificate in 3 simple steps.",
+    status: "published" as const,
+    isSystemPage: true,
+    content: `1. Browse Courses & Preview Free Lessons\nExplore our structured course catalog and watch free preview lessons before enrolling.\n\n2. Instant Enrollment via Local Payments\nCreate your free student account and complete secure checkout using bKash, Nagad, Rocket, or local bank cards. Course access unlocks automatically right after payment confirmation.\n\n3. Learn, Practice & Earn Your Certificate\nWatch HD lessons on mobile or desktop, ask questions anytime using your 24/7 AI Study Tutor, and download your verified PDF certificate upon completion.`,
+  },
+  {
+    ownerId,
+    slug: "privacy-policy",
+    title: "Privacy Policy",
+    subtitle: `How ${academyName} collects, uses, and protects your personal information.`,
+    status: "published" as const,
+    isSystemPage: true,
+    content: `At ${academyName}, we respect your privacy and are committed to protecting your personal data.\n\nInformation We Collect\nWe collect only the information required to create your student account, verify course enrollments, deliver invoices, and issue certificates (such as your name, email address, phone number, and course progress).\n\nData Security\nAll authentication sessions and payment verifications are processed over encrypted HTTPS connections. We never sell or rent student data to third parties.\n\nContact Us\nFor any privacy or data deletion requests, please email ${supportEmail || "our support team via the Contact page"}.`,
+  },
+  {
+    ownerId,
+    slug: "terms",
+    title: "Terms & Conditions",
+    subtitle: `Terms of service governing enrollment and platform use at ${academyName}.`,
+    status: "published" as const,
+    isSystemPage: true,
+    content: `By creating an account or enrolling in a course at ${academyName}, you agree to these Terms & Conditions.\n\nCourse Access & License\nEach paid enrollment grants a personal, non-transferable license for the enrolled student to access course videos, notes, and resources. Sharing account credentials or redistributing paid lessons is strictly prohibited.\n\nAccount Responsibility\nStudents are responsible for keeping their login credentials secure and providing accurate information for certificates and invoices.\n\nUpdates\n${academyName} reserves the right to update course materials and these terms as our programs evolve.`,
+  },
+  {
+    ownerId,
+    slug: "refund-policy",
+    title: "Refund Policy",
+    subtitle: `Clear refund and payment verification guidelines for ${academyName}.`,
+    status: "published" as const,
+    isSystemPage: true,
+    content: `Because digital courses, downloadable notes, and video lessons are unlocked immediately upon verified payment, we encourage all learners to review the course curriculum and free preview lessons before enrolling.\n\nDuplicate or Failed Transactions\nIf your bKash, Nagad, or card was charged twice for the same course or a payment failed to activate your enrollment, contact us with your transaction ID and we will resolve or refund the duplicate charge within 3–5 business days.\n\nSupport Contact\nReach out via our Contact page or email ${supportEmail || "support"} with your registered email and invoice number.`,
+  },
+];
+
+export const seedStarterPages = async (
+  ownerId: mongoose.Types.ObjectId,
+  force = false
+) => {
+  const settings = await getRawSiteSettings(ownerId);
+  const existingCount = await TenantPage.countDocuments({ ownerId });
+
+  if (!force && (settings.starterPagesSeeded || existingCount > 0)) {
+    return { seeded: 0, skipped: true };
+  }
+
+  const owner = await User.findById(ownerId)
+    .select("name email academyName")
+    .lean();
+  const academyName =
+    settings.siteName || owner?.academyName || owner?.name || "Our Academy";
+  const supportEmail = settings.supportEmail || owner?.email || "";
+
+  const starters = buildStarterPages(ownerId, academyName, supportEmail);
+  let inserted = 0;
+  for (const p of starters) {
+    const exists = await TenantPage.exists({ ownerId, slug: p.slug });
+    if (!exists) {
+      await TenantPage.create(p);
+      inserted += 1;
+    }
+  }
+
+  await TenantSiteSetting.updateOne(
+    { ownerId },
+    { $set: { starterPagesSeeded: true } }
+  );
+
+  return { seeded: inserted, skipped: false };
+};
+
+export const seedStarterCourses = async (
+  ownerId: mongoose.Types.ObjectId,
+  force = false
+) => {
+  const settings = await getRawSiteSettings(ownerId);
+  const existingCount = await Course.countDocuments({ instructorId: ownerId });
+
+  if (!force && (settings.starterCoursesSeeded || existingCount > 0)) {
+    return { seeded: 0, skipped: true };
+  }
+
+  const owner = await User.findById(ownerId)
+    .select("name academyName academySlug")
+    .lean();
+  const slugSuffix =
+    owner?.academySlug || ownerId.toString().slice(-6).toLowerCase();
+
+  const starterCourses = [
+    {
+      title: "Spoken English & Communication Mastery",
+      slug: `spoken-english-mastery-${slugSuffix}`,
+      description:
+        "Build fluent speaking confidence, clear pronunciation, and practical everyday conversation skills with structured daily drills.",
+      targetAudience: [
+        "Students and job seekers looking to speak English fluently without hesitation.",
+        "Beginners who know basic grammar but struggle with real-life speaking.",
+      ],
+      category: "Language",
+      level: "beginner" as const,
+      price: 1500,
+      seatLimit: 100,
+      isUnlimitedSeats: true,
+      thumbnail: "/media/courses/english-cover.svg",
+    },
+    {
+      title: "Complete Physics Concepts & Problem Solving",
+      slug: `physics-concepts-mastery-${slugSuffix}`,
+      description:
+        "Chapter-by-chapter conceptual classes, visual diagrams, formula sheets, and weekly CQ & MCQ practice sets.",
+      targetAudience: [
+        "Science students preparing for board exams and competitive tests.",
+        "Learners who want crystal-clear conceptual intuition instead of rote memorization.",
+      ],
+      category: "Science",
+      level: "beginner" as const,
+      price: 2200,
+      seatLimit: 100,
+      isUnlimitedSeats: true,
+      thumbnail: "/media/courses/physics-cover.svg",
+    },
+    {
+      title: "Higher Mathematics & Analytical Problem Solving",
+      slug: `higher-math-intensive-${slugSuffix}`,
+      description:
+        "High-speed problem solving, calculus & algebra breakdowns, and past question bank analysis for top scores.",
+      targetAudience: [
+        "Admission and advanced math candidates aiming for top merit positions.",
+        "Students wanting faster exam shortcuts and step-by-step worked solutions.",
+      ],
+      category: "Mathematics",
+      level: "advanced" as const,
+      price: 3000,
+      seatLimit: 80,
+      isUnlimitedSeats: false,
+      thumbnail: "/media/courses/math-cover.svg",
+    },
+    {
+      title: "Organic & Quantitative Chemistry Lab",
+      slug: `chemistry-lab-mastery-${slugSuffix}`,
+      description:
+        "Complete reaction mechanism maps, stoichiometry problem sets, and chapter-wise model tests.",
+      targetAudience: [
+        "Intermediate science students struggling with organic reaction mechanisms.",
+        "Learners preparing for final board and admission assessments.",
+      ],
+      category: "Science",
+      level: "intermediate" as const,
+      price: 2000,
+      seatLimit: 100,
+      isUnlimitedSeats: true,
+      thumbnail: "/media/courses/chemistry-cover.svg",
+    },
+    {
+      title: "Free Orientation & Smart Exam Strategy Guide",
+      slug: `free-exam-strategy-guide-${slugSuffix}`,
+      description:
+        "A completely free starter course covering study schedules, note-taking workflows, and exam hall time management.",
+      targetAudience: [
+        "New learners exploring our teaching style before enrolling in paid batches.",
+        "Any student who wants a structured 30-day revision blueprint.",
+      ],
+      category: "Orientation",
+      level: "beginner" as const,
+      price: 0,
+      seatLimit: 500,
+      isUnlimitedSeats: true,
+      thumbnail: "/media/courses/general-cover.svg",
+    },
+  ];
+
+  let inserted = 0;
+  for (const item of starterCourses) {
+    const exists = await Course.exists({ slug: item.slug });
+    if (!exists) {
+      await Course.create({
+        ...item,
+        instructorId: ownerId,
+        academySlug: owner?.academySlug || undefined,
+        isPublished: true,
+        modules: [
+          {
+            title: "Module 1: Orientation & Core Foundations",
+            order: 1,
+            lessons: [
+              {
+                title: `Welcome to ${item.title}`,
+                videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                textContent:
+                  "Welcome! Review the syllabus and download your starter study guide.",
+                durationMinutes: 12,
+                isFreePreview: true,
+              },
+              {
+                title: "Core Concepts & Practical Setup",
+                textContent:
+                  "Deep dive into foundational concepts and weekly practice goals.",
+                durationMinutes: 25,
+                isFreePreview: false,
+              },
+            ],
+          },
+        ],
+      });
+      inserted += 1;
+    }
+  }
+
+  await TenantSiteSetting.updateOne(
+    { ownerId },
+    { $set: { starterCoursesSeeded: true } }
+  );
+
+  return { seeded: inserted, skipped: false };
+};
+
+/**
+ * Instant Starter Kit Onboarding:
+ * Runs once when a new academy claims its subdomain—provisions 5 demo courses,
+ * 5 starter SEO blog posts, 3 starter docs, and 4 starter legal/info pages.
+ */
+export const seedNewAcademyStarterKit = async (
+  ownerId: mongoose.Types.ObjectId
+) => {
+  await Promise.all([
+    seedStarterCourses(ownerId, false),
+    seedStarterBlogPosts(ownerId, false),
+    seedStarterDocs(ownerId, false),
+    seedStarterPages(ownerId, false),
+  ]);
+};
+
 export const listOwnerPages = async (ownerId: mongoose.Types.ObjectId) => {
+  await seedStarterPages(ownerId, false);
   return TenantPage.find({ ownerId }).sort({ updatedAt: -1 }).lean();
 };
 
@@ -1164,8 +1405,12 @@ export const getPublicStorefrontBundle = async (params: {
   const owner = await resolvePublicTenantOwner(params);
   const ownerId = new mongoose.Types.ObjectId(owner._id);
 
-  // Auto-seed 5 editable starter articles once for brand-new academies
-  await seedStarterBlogPosts(ownerId, false);
+  // Auto-seed starter kit once for brand-new academies
+  await Promise.all([
+    seedStarterBlogPosts(ownerId, false),
+    seedStarterDocs(ownerId, false),
+    seedStarterPages(ownerId, false),
+  ]);
 
   const [settings, courses, recentBlogs, docs, redirects] = await Promise.all([
     getOrCreateSiteSettings(ownerId),
