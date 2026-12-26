@@ -5,6 +5,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import { toNodeHandler } from "better-auth/node";
 
+import { isRedisConnected } from "./config/redis.js";
 import { env } from "./config/env.js";
 import { getBetterAuth } from "./config/betterAuth.js";
 import apiRoutes from "./routes/index.js";
@@ -96,6 +97,7 @@ app.get("/health", (_req, res) => {
     status: "ok",
     service: "api.shikhaibd.com",
     environment: env.NODE_ENV,
+    cache: isRedisConnected() ? "connected" : "fallback",
   });
 });
 
