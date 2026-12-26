@@ -70,6 +70,20 @@ export const updateSiteSettingsSchema = z.object({
     whatsappNumber: z.string().trim().max(40).optional(),
     phoneNumber: z.string().trim().max(40).optional(),
     address: z.string().trim().max(300).optional(),
+    blogCategories: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
+    docCategories: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
+    smtpConfig: z
+      .object({
+        enabled: z.boolean().optional(),
+        host: z.string().trim().max(200).optional(),
+        port: z.number().int().min(1).max(65535).optional(),
+        secure: z.boolean().optional(),
+        user: z.string().trim().max(200).optional(),
+        pass: z.string().max(300).optional(),
+        fromName: z.string().trim().max(120).optional(),
+        fromEmail: z.string().trim().max(160).optional(),
+      })
+      .optional(),
     socialLinks: z
       .object({
         youtube: z.string().trim().max(300).optional(),
@@ -149,6 +163,33 @@ export const upsertDocArticleSchema = z.object({
   }),
 });
 
+const RESERVED_PAGE_SLUGS = new Set([
+  "login",
+  "register",
+  "dashboard",
+  "admin",
+  "portal",
+  "desk",
+  "courses",
+  "blog",
+  "docs",
+  "about",
+  "contact",
+  "checkout",
+  "learn",
+  "pricing",
+  "profile",
+  "studio",
+  "api",
+  "payment",
+  "auth",
+  "academy",
+  "verify-email",
+  "forgot-password",
+  "robots.txt",
+  "sitemap.xml",
+]);
+
 export const upsertTenantPageSchema = z.object({
   body: z.object({
     slug: z
@@ -156,7 +197,11 @@ export const upsertTenantPageSchema = z.object({
       .trim()
       .min(2)
       .max(140)
-      .regex(/^[a-z0-9-]+$/, "Slug must contain lowercase letters, numbers, and hyphens only"),
+      .regex(/^[a-z0-9-]+$/, "Slug must contain lowercase letters, numbers, and hyphens only")
+      .refine(
+        (v) => !RESERVED_PAGE_SLUGS.has(v.toLowerCase()),
+        "This slug is reserved by the system. Please choose a different URL slug."
+      ),
     title: z.string().trim().min(2).max(180),
     subtitle: z.string().trim().max(300).optional(),
     content: z.string().min(1),
@@ -202,5 +247,18 @@ export const submitPublicLeadSchema = z.object({
 export const updateLeadStatusSchema = z.object({
   body: z.object({
     status: z.enum(["new", "read", "replied", "archived"]),
+  }),
+});
+
+export const replyLeadSchema = z.object({
+  body: z.object({
+    subject: z.string().trim().min(2).max(200).optional(),
+    replyMessage: z.string().trim().min(2).max(4000),
+  }),
+});
+
+export const testSmtpSchema = z.object({
+  body: z.object({
+    toEmail: z.string().trim().email().max(160),
   }),
 });

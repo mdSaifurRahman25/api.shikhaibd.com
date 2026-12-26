@@ -145,6 +145,28 @@ export const deleteLead = asyncHandler(async (req: Request, res: Response) => {
   sendResponse(res, { message: "Lead deleted" });
 });
 
+export const replyToLead = asyncHandler(async (req: Request, res: Response) => {
+  const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
+  const updated = await cmsService.replyToOwnerLead(
+    ownerId,
+    String(req.params.id),
+    {
+      subject: req.body.subject,
+      replyMessage: req.body.replyMessage,
+    }
+  );
+  sendResponse(res, { message: "Reply email sent successfully", data: updated });
+});
+
+export const testSmtpEmail = asyncHandler(async (req: Request, res: Response) => {
+  const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
+  const result = await cmsService.sendTestSmtpEmail(
+    ownerId,
+    String(req.body.toEmail)
+  );
+  sendResponse(res, { message: "Test email sent successfully", data: result });
+});
+
 export const triggerIndexNow = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
   const urls = Array.isArray(req.body?.urls) ? req.body.urls.map(String) : [];

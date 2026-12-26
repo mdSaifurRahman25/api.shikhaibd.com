@@ -4,7 +4,9 @@ import { validateRequest } from "../../middlewares/validate.middleware.js";
 import * as cmsController from "./cms.controller.js";
 import {
   createRedirectSchema,
+  replyLeadSchema,
   submitPublicLeadSchema,
+  testSmtpSchema,
   updateLeadStatusSchema,
   updateSiteSettingsSchema,
   upsertBlogPostSchema,
@@ -40,6 +42,11 @@ router.patch(
   "/manage/settings",
   validateRequest(updateSiteSettingsSchema),
   cmsController.updateSiteSettings
+);
+router.post(
+  "/manage/settings/test-smtp",
+  validateRequest(testSmtpSchema),
+  cmsController.testSmtpEmail
 );
 
 router.get("/manage/blogs", cmsController.listBlogPosts);
@@ -94,6 +101,11 @@ router.patch(
   "/manage/leads/:id",
   validateRequest(updateLeadStatusSchema),
   cmsController.updateLeadStatus
+);
+router.post(
+  "/manage/leads/:id/reply",
+  validateRequest(replyLeadSchema),
+  cmsController.replyToLead
 );
 router.delete("/manage/leads/:id", cmsController.deleteLead);
 

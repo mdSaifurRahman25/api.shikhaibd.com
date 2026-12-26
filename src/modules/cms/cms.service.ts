@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { AppError } from "../../utils/AppError.js";
+import { encryptSecret } from "../../utils/crypto.js";
+import { sendEmail } from "../../utils/mailer.js";
 import { User } from "../users/user.model.js";
 import { Course } from "../courses/course.model.js";
 import { TenantSiteSetting } from "./tenantSiteSetting.model.js";
@@ -138,10 +140,28 @@ const buildPublishedBlogQuery = (
 // 1. SITE SETTINGS & TEMPLATE CONFIGURATION
 // ---------------------------------------------------------------------------
 
-export const getOrCreateSiteSettings = async (
+const sanitizeSiteSettings = <T extends Record<string, unknown>>(doc: T): T => {
+  const clone = { ...doc } as Record<string, unknown>;
+  const smtp = clone.smtpConfig as Record<string, unknown> | undefined;
+  if (smtp) {
+    clone.smtpConfig = {
+      enabled: Boolean(smtp.enabled),
+      host: smtp.host || "",
+      port: smtp.port || 587,
+      secure: Boolean(smtp.secure),
+      user: smtp.user || "",
+      fromName: smtp.fromName || "",
+      fromEmail: smtp.fromEmail || "",
+      hasPassword: Boolean(smtp.passEncrypted),
+    };
+  }
+  return clone as T;
+};
+
+export const getRawSiteSettings = async (
   ownerId: mongoose.Types.ObjectId
 ) => {
-  let settings = await TenantSiteSetting.findOne({ ownerId }).lean();
+  const settings = await TenantSiteSetting.findOne({ ownerId }).lean();
   if (settings) return settings;
 
   const owner = await User.findById(ownerId)
@@ -181,20 +201,72 @@ export const getOrCreateSiteSettings = async (
   return created.toObject();
 };
 
+export const getOrCreateSiteSettings = async (
+  ownerId: mongoose.Types.ObjectId
+) => {
+  const raw = await getRawSiteSettings(ownerId);
+  return sanitizeSiteSettings(
+    raw as unknown as Record<string, unknown>
+  ) as unknown as typeof raw;
+};
+
 export const updateSiteSettings = async (
   ownerId: mongoose.Types.ObjectId,
   payload: Record<string, unknown>
 ) => {
-  // Ensure record exists first
-  await getOrCreateSiteSettings(ownerId);
+  const existing = await getRawSiteSettings(ownerId);
+  const nextPayload: Record<string, unknown> = { ...payload };
+
+  if (payload.smtpConfig && typeof payload.smtpConfig === "object") {
+    const incoming = payload.smtpConfig as Record<string, unknown>;
+    const existingSmtp = (existing.smtpConfig || {}) as Record<string, unknown>;
+    const rawPass =
+      typeof incoming.pass === "string" ? incoming.pass.trim() : "";
+
+    nextPayload.smtpConfig = {
+      enabled:
+        incoming.enabled !== undefined
+          ? Boolean(incoming.enabled)
+          : Boolean(existingSmtp.enabled),
+      host:
+        incoming.host !== undefined
+          ? String(incoming.host)
+          : String(existingSmtp.host || ""),
+      port:
+        incoming.port !== undefined
+          ? Number(incoming.port) || 587
+          : Number(existingSmtp.port) || 587,
+      secure:
+        incoming.secure !== undefined
+          ? Boolean(incoming.secure)
+          : Boolean(existingSmtp.secure),
+      user:
+        incoming.user !== undefined
+          ? String(incoming.user)
+          : String(existingSmtp.user || ""),
+      fromName:
+        incoming.fromName !== undefined
+          ? String(incoming.fromName)
+          : String(existingSmtp.fromName || ""),
+      fromEmail:
+        incoming.fromEmail !== undefined
+          ? String(incoming.fromEmail)
+          : String(existingSmtp.fromEmail || ""),
+      passEncrypted: rawPass
+        ? encryptSecret(rawPass)
+        : String(existingSmtp.passEncrypted || ""),
+    };
+  }
 
   const updated = await TenantSiteSetting.findOneAndUpdate(
     { ownerId },
-    { $set: payload },
+    { $set: nextPayload },
     { new: true, runValidators: true }
   ).lean();
 
-  return updated;
+  return updated
+    ? sanitizeSiteSettings(updated as unknown as Record<string, unknown>)
+    : null;
 };
 
 // ---------------------------------------------------------------------------
@@ -535,7 +607,119 @@ export const submitPublicLead = async (payload: {
     sourcePath: payload.sourcePath || "/",
   });
 
+  // Best-effort email notification to academy owner on contact inquiry
+  if (payload.type === "contact") {
+    try {
+      const rawSettings = await getRawSiteSettings(
+        new mongoose.Types.ObjectId(owner._id)
+      );
+      const notifyTo =
+        rawSettings.supportEmail?.trim() ||
+        (owner as { email?: string }).email?.trim();
+      const brandName =
+        rawSettings.siteName || owner.academyName || owner.name || "Academy";
+
+      if (notifyTo) {
+        await sendEmail({
+          to: notifyTo,
+          subject: `[${brandName}] New Contact Inquiry: ${
+            payload.subject || "Website Message"
+          }`,
+          text: `New message from ${payload.name || "Visitor"} (${
+            payload.email
+          })${payload.phone ? ` | Phone: ${payload.phone}` : ""}:\n\n${
+            payload.message || ""
+          }`,
+          html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+            <h2 style="margin:0 0 12px;color:#111827;">New Contact Inquiry — ${brandName}</h2>
+            <p style="margin:4px 0;"><strong>Name:</strong> ${payload.name || "Visitor"}</p>
+            <p style="margin:4px 0;"><strong>Email:</strong> ${payload.email}</p>
+            ${payload.phone ? `<p style="margin:4px 0;"><strong>Phone:</strong> ${payload.phone}</p>` : ""}
+            ${payload.subject ? `<p style="margin:4px 0;"><strong>Subject:</strong> ${payload.subject}</p>` : ""}
+            <div style="margin-top:16px;padding:16px;background:#f9fafb;border-radius:8px;white-space:pre-line;">${payload.message || ""}</div>
+          </div>`,
+          brand: {
+            brandName,
+            replyTo: payload.email,
+            customSmtp: rawSettings.smtpConfig,
+          },
+        });
+      }
+    } catch (err) {
+      console.error("[CMS Contact Notify Email Warning]:", err);
+    }
+  }
+
   return { accepted: true };
+};
+
+export const replyToOwnerLead = async (
+  ownerId: mongoose.Types.ObjectId,
+  leadId: string,
+  payload: { subject?: string; replyMessage: string }
+) => {
+  if (!mongoose.isValidObjectId(leadId)) {
+    throw new AppError("Invalid lead ID", 400);
+  }
+  const lead = await TenantLead.findOne({ _id: leadId, ownerId });
+  if (!lead) {
+    throw new AppError("Lead not found", 404);
+  }
+
+  const rawSettings = await getRawSiteSettings(ownerId);
+  const brandName = rawSettings.siteName || "Academy Support";
+  const replySubject =
+    payload.subject?.trim() ||
+    `Re: ${lead.subject || "Your inquiry"} — ${brandName}`;
+
+  await sendEmail({
+    to: lead.email,
+    subject: replySubject,
+    text: payload.replyMessage,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+      <h2 style="margin:0 0 12px;color:#111827;">${brandName}</h2>
+      <p style="color:#374151;white-space:pre-line;line-height:1.6;">${payload.replyMessage}</p>
+      <hr style="margin:20px 0;border:none;border-top:1px solid #e5e7eb;" />
+      <p style="font-size:12px;color:#6b7280;">Sent by ${brandName}</p>
+    </div>`,
+    brand: {
+      brandName,
+      replyTo: rawSettings.supportEmail || undefined,
+      customSmtp: rawSettings.smtpConfig,
+    },
+  });
+
+  lead.replyMessage = payload.replyMessage;
+  lead.repliedAt = new Date();
+  lead.status = "replied";
+  await lead.save();
+
+  return lead.toObject();
+};
+
+export const sendTestSmtpEmail = async (
+  ownerId: mongoose.Types.ObjectId,
+  toEmail: string
+) => {
+  const rawSettings = await getRawSiteSettings(ownerId);
+  const brandName = rawSettings.siteName || "My Academy";
+
+  await sendEmail({
+    to: toEmail,
+    subject: `[${brandName}] Test Email — SMTP Configuration Verified`,
+    text: `Hello! Your email configuration for ${brandName} is working properly.`,
+    html: `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+      <h2 style="margin:0 0 10px;color:#1B6B44;">Email Server Connected ✓</h2>
+      <p style="color:#374151;line-height:1.6;">This is a test message confirming that email delivery for <strong>${brandName}</strong> is configured and working properly.</p>
+    </div>`,
+    brand: {
+      brandName,
+      replyTo: rawSettings.supportEmail || undefined,
+      customSmtp: rawSettings.smtpConfig,
+    },
+  });
+
+  return { sent: true, toEmail };
 };
 
 // ---------------------------------------------------------------------------

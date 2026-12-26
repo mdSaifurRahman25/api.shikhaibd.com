@@ -14,6 +14,8 @@ export interface ITenantLead extends Document {
   message?: string;
   sourcePath?: string;
   status: TenantLeadStatus;
+  replyMessage?: string;
+  repliedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +50,8 @@ const tenantLeadSchema = new Schema<ITenantLead>(
       enum: ["new", "read", "replied", "archived"],
       default: "new",
     },
+    replyMessage: { type: String, trim: true, default: "" },
+    repliedAt: { type: Date, default: null },
   },
   {
     collection: "tenant_leads",

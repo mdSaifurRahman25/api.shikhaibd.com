@@ -38,6 +38,18 @@ export interface ITenantSiteSetting extends Document {
   whatsappNumber: string;
   phoneNumber: string;
   address: string;
+  blogCategories: string[];
+  docCategories: string[];
+  smtpConfig?: {
+    enabled: boolean;
+    host?: string;
+    port?: number;
+    secure?: boolean;
+    user?: string;
+    passEncrypted?: string;
+    fromName?: string;
+    fromEmail?: string;
+  };
   socialLinks: {
     youtube?: string;
     facebook?: string;
@@ -152,6 +164,24 @@ const tenantSiteSettingSchema = new Schema<ITenantSiteSetting>(
     whatsappNumber: { type: String, trim: true, default: "" },
     phoneNumber: { type: String, trim: true, default: "" },
     address: { type: String, trim: true, default: "" },
+    blogCategories: {
+      type: [String],
+      default: ["Guides & Tutorials", "Study Tips", "Career & Skills", "Updates"],
+    },
+    docCategories: {
+      type: [String],
+      default: ["Getting Started", "Enrollment & Payments", "Student Guide"],
+    },
+    smtpConfig: {
+      enabled: { type: Boolean, default: false },
+      host: { type: String, trim: true, default: "" },
+      port: { type: Number, default: 587 },
+      secure: { type: Boolean, default: false },
+      user: { type: String, trim: true, default: "" },
+      passEncrypted: { type: String, default: "" },
+      fromName: { type: String, trim: true, default: "" },
+      fromEmail: { type: String, trim: true, default: "" },
+    },
     socialLinks: {
       youtube: { type: String, trim: true, default: "" },
       facebook: { type: String, trim: true, default: "" },
