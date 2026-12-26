@@ -7,10 +7,11 @@ export type PaidSubscriptionPlan = Exclude<SubscriptionPlan, "free">;
  * Never trust client-submitted prices during checkout.
  */
 export const SAAS_PLAN_PRICES_BDT: Record<PaidSubscriptionPlan, number> = {
-  essential: 1590,
-  complete: 3890,
-  growth: 7990,
-  scale: 11990,
+  starter: 1990,
+  essential: 1990,
+  complete: 3990,
+  growth: 3990,
+  scale: 6990,
 };
 
 export interface SslCommerzInitPayload {

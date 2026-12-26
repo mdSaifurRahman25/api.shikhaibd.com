@@ -61,7 +61,7 @@ const paymentSchema = new Schema<IPayment>(
     },
     subscriptionPlan: {
       type: String,
-      enum: ["free", "essential", "complete", "growth", "scale"],
+      enum: ["free", "starter", "essential", "complete", "growth", "scale"],
     },
     provider: {
       type: String,
