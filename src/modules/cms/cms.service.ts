@@ -273,10 +273,291 @@ export const updateSiteSettings = async (
 // 2. BLOG POSTS (DRAFT / SCHEDULED / PUBLISHED)
 // ---------------------------------------------------------------------------
 
+const buildStarterArticles = (
+  ownerId: mongoose.Types.ObjectId,
+  academyName: string,
+  authorName: string
+) => [
+  {
+    ownerId,
+    slug: "how-to-build-a-consistent-daily-study-routine",
+    title: "How to Build a Consistent Daily Study Routine That Actually Works",
+    excerpt:
+      "Discover a practical 4-step daily study routine designed for busy students to retain more knowledge in less time without burnout.",
+    category: "Study Tips",
+    authorName,
+    authorRole: "Lead Instructor",
+    status: "published" as const,
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5),
+    readingTimeMinutes: 5,
+    targetKeyword: "daily study routine",
+    keywords: ["daily study routine", "study tips", "exam preparation"],
+    featuredImage: {
+      url: "/media/courses/physics-cover.svg",
+      alt: "Daily study routine guide for online learners",
+    },
+    keyTakeaways: [
+      "Study in focused 45-minute blocks followed by 10-minute breaks.",
+      "Review key notes within 24 hours to lock concepts into long-term memory.",
+      "Use weekly practice tests to identify weak chapters early.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "Why Most Study Schedules Fail Within One Week",
+        paragraphs: [
+          "Most students create overly ambitious schedules that leave zero room for rest or unexpected tasks. When they miss a single session, they abandon the entire routine.",
+          `At ${academyName}, we recommend starting with a sustainable 2-hour daily study routine built around active recall and guided video lessons.`,
+        ],
+      },
+      {
+        id: "s2",
+        heading: "The 3-Block Daily Study Framework",
+        paragraphs: [
+          "Divide your study time into three clear blocks: 45 minutes of concept learning, 45 minutes of hands-on problem solving, and 30 minutes of quick revision before sleep.",
+        ],
+        bullets: [
+          "Block 1: Watch recorded or live lessons and write summary notes in your own words.",
+          "Block 2: Solve practice questions without looking at the solution first.",
+          "Block 3: Review mistakes and ask your AI Study Tutor to clarify tricky concepts.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "How many hours should a student study per day?",
+        answer:
+          "Two to four focused, distraction-free hours every day consistently outperform 10-hour cramming sessions before exams.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "speak-english-confidently-at-home-30-day-plan",
+    title: "How to Speak English Confidently at Home: A 30-Day Practice Plan",
+    excerpt:
+      "Step-by-step daily speaking habits, shadowing drills, and practical exercises to overcome hesitation and speak fluent English from home.",
+    category: "Guides & Tutorials",
+    authorName,
+    authorRole: "Lead Instructor",
+    status: "published" as const,
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 4),
+    readingTimeMinutes: 6,
+    targetKeyword: "speak english confidently at home",
+    keywords: ["spoken english", "english speaking practice", "fluency tips"],
+    featuredImage: {
+      url: "/media/courses/english-cover.svg",
+      alt: "Speak English confidently at home 30-day plan",
+    },
+    keyTakeaways: [
+      "Practice speaking out loud for 15 minutes daily using shadowing.",
+      "Think in simple, direct English sentences rather than translating word-for-word.",
+      "Record 2-minute voice notes every evening to track pronunciation progress.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "Stop Memorizing Grammar Rules Before You Speak",
+        paragraphs: [
+          "Fluency comes from speaking practice, not passive reading. Even if you know hundreds of grammar rules, hesitation happens when your brain is not trained to form sentences out loud.",
+        ],
+      },
+      {
+        id: "s2",
+        heading: "Your 15-Minute Daily Speaking Drill",
+        paragraphs: [
+          "Pick one short topic every morning—such as your daily routine or a recent book—and speak continuously for 3 minutes without stopping to self-correct.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Can I improve my spoken English without a speaking partner?",
+        answer:
+          "Yes! Shadowing native audio, recording daily voice diaries, and practicing structured prompts with an AI Study Tutor build strong fluency at home.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "top-exam-preparation-mistakes-and-how-to-avoid-them",
+    title: "Top 7 Exam Preparation Mistakes Students Make (and How to Fix Them)",
+    excerpt:
+      "Avoid passive re-reading, skipped mock tests, and last-minute cramming with proven exam strategies used by top achievers.",
+    category: "Study Tips",
+    authorName,
+    authorRole: "Lead Instructor",
+    status: "published" as const,
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3),
+    readingTimeMinutes: 5,
+    targetKeyword: "exam preparation mistakes",
+    keywords: ["exam preparation", "mock test strategy", "academic success"],
+    featuredImage: {
+      url: "/media/courses/math-cover.svg",
+      alt: "Exam preparation mistakes and math problem solving guide",
+    },
+    keyTakeaways: [
+      "Active testing beats passive highlighting by over 2x in memory retention.",
+      "Always simulate real exam timing during weekly model tests.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "Why Passive Reading Creates False Confidence",
+        paragraphs: [
+          "Highlighting textbooks feels productive, but recognition is not recall. Top performers close the book and write down formulas, diagrams, and definitions from memory.",
+        ],
+      },
+      {
+        id: "s2",
+        heading: "Maintain an Error Notebook",
+        paragraphs: [
+          "Every time you miss a question in a mock test, log the mistake and the exact reason in a dedicated Error Notebook. Review it every Friday before your next assessment.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "When should I start taking full-length mock tests?",
+        answer:
+          "Start taking chapter-wise quizzes immediately and begin full-length timed mock tests at least 6 to 8 weeks before your final exam.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "smart-note-taking-techniques-for-online-courses",
+    title: "Smart Note-Taking Techniques for Online Video Courses",
+    excerpt:
+      "Learn how to take concise, searchable study notes while watching online classes so revision takes minutes instead of hours.",
+    category: "Guides & Tutorials",
+    authorName,
+    authorRole: "Lead Instructor",
+    status: "published" as const,
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2),
+    readingTimeMinutes: 4,
+    targetKeyword: "note taking for online courses",
+    keywords: ["note taking", "online learning", "revision tips"],
+    featuredImage: {
+      url: "/media/courses/chemistry-cover.svg",
+      alt: "Smart note taking guide for online video courses",
+    },
+    keyTakeaways: [
+      "Pause the video at key concepts instead of transcribing every word.",
+      "Summarize each lesson in 3 bullet points immediately after watching.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "The Cornell Method Adapted for Video Lessons",
+        paragraphs: [
+          "Divide your page into three zones: key questions on the left, main concepts on the right, and a 3-line summary at the bottom. This turns every page into a ready-made revision sheet.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Should I write notes on paper or digitally?",
+        answer:
+          "Both work well—handwriting improves initial memory encoding, while digital notes are faster to search before exams.",
+      },
+    ],
+  },
+  {
+    ownerId,
+    slug: "how-to-enroll-and-get-verified-certificates-online",
+    title: `Complete Guide: Getting Started with Courses & Certificates at ${academyName}`,
+    excerpt:
+      "Everything new learners need to know about enrolling via bKash/Nagad/Cards, tracking progress, and downloading verified PDF certificates.",
+    category: "Updates",
+    authorName,
+    authorRole: "Lead Instructor",
+    status: "published" as const,
+    publishedAt: new Date(Date.now() - 1000 * 60 * 60 * 24),
+    readingTimeMinutes: 4,
+    targetKeyword: "online course enrollment guide",
+    keywords: ["online courses", "verified certificate", "student portal"],
+    featuredImage: {
+      url: "/media/courses/general-cover.svg",
+      alt: `${academyName} online course enrollment and certificate guide`,
+    },
+    keyTakeaways: [
+      "Instant enrollment confirmation with bKash, Nagad, Rocket, and local cards.",
+      "Track lesson completion and download verified PDF certificates from your Student Portal.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "3 Steps to Start Learning Today",
+        paragraphs: [
+          `Browse the ${academyName} course catalog, create your free student account, and complete secure checkout for immediate access to all video lessons and resources.`,
+        ],
+      },
+      {
+        id: "s2",
+        heading: "Using Your Student Portal & AI Study Tutor",
+        paragraphs: [
+          "Inside your Student Portal, you can watch HD lessons on mobile or desktop, read course announcements, and ask the 24/7 AI Study Tutor whenever you need extra help.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "How do I receive my certificate after completing a course?",
+        answer:
+          "Once you finish all lessons in your enrolled course, your verified PDF certificate becomes instantly downloadable inside the Certificates tab of your Student Portal.",
+      },
+    ],
+  },
+];
+
+export const seedStarterBlogPosts = async (
+  ownerId: mongoose.Types.ObjectId,
+  force = false
+) => {
+  const settings = await getRawSiteSettings(ownerId);
+  const existingCount = await TenantBlogPost.countDocuments({ ownerId });
+
+  if (!force && (settings.starterBlogsSeeded || existingCount > 0)) {
+    return { seeded: 0, skipped: true };
+  }
+
+  const owner = await User.findById(ownerId)
+    .select("name academyName")
+    .lean();
+  const academyName =
+    settings.siteName || owner?.academyName || owner?.name || "Our Academy";
+  const authorName = owner?.name || "Lead Instructor";
+
+  const starters = buildStarterArticles(ownerId, academyName, authorName);
+  let inserted = 0;
+
+  for (const article of starters) {
+    const exists = await TenantBlogPost.exists({
+      ownerId,
+      slug: article.slug,
+    });
+    if (!exists) {
+      await TenantBlogPost.create(article);
+      inserted += 1;
+    }
+  }
+
+  await TenantSiteSetting.updateOne(
+    { ownerId },
+    { $set: { starterBlogsSeeded: true } }
+  );
+
+  return { seeded: inserted, skipped: false };
+};
+
 export const listOwnerBlogPosts = async (
   ownerId: mongoose.Types.ObjectId,
   status?: string
 ) => {
+  // Auto-seed 5 starter articles once for brand-new academies with 0 posts
+  await seedStarterBlogPosts(ownerId, false);
+
   const filter: Record<string, unknown> = { ownerId };
   if (status && ["draft", "scheduled", "published"].includes(status)) {
     filter.status = status;
@@ -773,6 +1054,9 @@ export const getPublicStorefrontBundle = async (params: {
 }) => {
   const owner = await resolvePublicTenantOwner(params);
   const ownerId = new mongoose.Types.ObjectId(owner._id);
+
+  // Auto-seed 5 editable starter articles once for brand-new academies
+  await seedStarterBlogPosts(ownerId, false);
 
   const [settings, courses, recentBlogs, docs, redirects] = await Promise.all([
     getOrCreateSiteSettings(ownerId),

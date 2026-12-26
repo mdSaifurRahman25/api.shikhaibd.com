@@ -48,6 +48,19 @@ export const deleteBlogPost = asyncHandler(async (req: Request, res: Response) =
   sendResponse(res, { message: "Blog post deleted" });
 });
 
+export const seedStarterBlogs = asyncHandler(async (req: Request, res: Response) => {
+  const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
+  const result = await cmsService.seedStarterBlogPosts(ownerId, true);
+  sendResponse(res, {
+    statusCode: 201,
+    message:
+      result.seeded > 0
+        ? `${result.seeded} starter SEO articles added!`
+        : "Starter articles already exist.",
+    data: result,
+  });
+});
+
 export const listDocs = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = cmsService.resolveOwnerIdFromAuth(req.user!);
   const docs = await cmsService.listOwnerDocs(ownerId);

@@ -56,6 +56,7 @@ router.post(
 );
 
 router.get("/manage/blogs", cmsController.listBlogPosts);
+router.post("/manage/blogs/seed-starter", cmsController.seedStarterBlogs);
 router.post(
   "/manage/blogs",
   validateRequest(upsertBlogPostSchema),
